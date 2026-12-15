@@ -304,13 +304,13 @@ export default function SubmitPostForm() {
                         Thank you for sharing your voice.
                     </h2>
                     <p className="text-sm text-gray-600">
-                        Your post has been saved and is currently marked as{" "}
-                        <span className="font-semibold text-gray-900">
-                            Pending Review
-                        </span>
-                        . Awaaz India is an independent citizen platform and does
-                        not automatically forward submissions to government
-                        authorities.
+                        Your post has been saved and is now{" "}
+                        <span className="font-semibold text-green-800">
+                            Published
+                        </span>{" "}
+                        on the Citizen Photo Feed. Awaaz India is an independent
+                        citizen platform and does not automatically forward
+                        submissions to government authorities.
                     </p>
                 </div>
 
@@ -348,10 +348,16 @@ export default function SubmitPostForm() {
                 </dl>
 
                 <div className="flex flex-wrap gap-3">
+                    <Link
+                        href="/dashboard"
+                        className="rounded-lg bg-green-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-900"
+                    >
+                        View in Dashboard
+                    </Link>
                     <button
                         type="button"
                         onClick={resetForm}
-                        className="rounded-lg bg-green-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-900"
+                        className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-50"
                     >
                         Submit Another Post
                     </button>

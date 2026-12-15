@@ -265,8 +265,9 @@ export default function ExploreFeed() {
             setComposeTitle("");
             setComposeBody("");
             setComposeSuccess(
-                `Submitted (ID: ${json.data.id})! It will appear in the public timeline once approved by a moderator.`
+                `Submitted (ID: ${json.data.id})! Your post is now live in the public timeline.`
             );
+            setPage(1);
         } catch {
             setComposeError("Network error while sharing your post.");
         } finally {

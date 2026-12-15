@@ -3,7 +3,6 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import { getCivicDashboardData } from "../lib/analytics";
 import { getPublishedPosts } from "../lib/posts";
 import {
     POST_TYPE_LABELS,
@@ -37,33 +36,16 @@ async function InstagramFeed() {
         );
     }
 
-    const [stats, feed] = await Promise.all([
-        getCivicDashboardData(),
-        getPublishedPosts({ page: 1, limit: 20 }),
-    ]);
+    const feed = await getPublishedPosts({ page: 1, limit: 20 });
 
     return (
         <div className="space-y-6">
-            {/* Compact Stats Strip */}
-            <div className="grid grid-cols-3 gap-3 rounded-2xl border border-gray-200 bg-white p-4 text-center shadow-sm">
-                <div>
-                    <p className="text-xl font-bold text-gray-900">
-                        {stats.totals.publishedPosts}
-                    </p>
-                    <p className="text-xs text-gray-500">Posts</p>
-                </div>
-                <div>
-                    <p className="text-xl font-bold text-green-800">
-                        {stats.totals.totalVotes}
-                    </p>
-                    <p className="text-xs text-gray-500">Supports</p>
-                </div>
-                <div>
-                    <p className="text-xl font-bold text-gray-900">
-                        {stats.totals.totalComments}
-                    </p>
-                    <p className="text-xs text-gray-500">Comments</p>
-                </div>
+            {/* Feed Count (Left Corner) */}
+            <div className="flex items-center justify-start">
+                <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-gray-700 shadow-xs">
+                    <span className="h-2 w-2 rounded-full bg-green-700" />
+                    Feed Count: {feed.pagination.total}
+                </span>
             </div>
 
             {feed.items.length === 0 ? (

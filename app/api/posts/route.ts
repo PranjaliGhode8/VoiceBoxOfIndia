@@ -429,6 +429,8 @@ export async function POST(request: Request) {
                     ? (rawLocationSource as LocationSource)
                     : null,
                 isManualLocality,
+                moderationStatus: "PUBLISHED",
+                publishedAt: new Date(),
             },
         });
 
