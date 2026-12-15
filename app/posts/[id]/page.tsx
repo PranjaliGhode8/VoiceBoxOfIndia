@@ -68,6 +68,7 @@ async function PostDetailContent({
                     postId={post.id}
                     originalTitle={post.title}
                     originalDescription={post.description}
+                    imageUrl={post.imageUrl}
                     submittedDateLabel={formatDateTime(
                         post.publishedAt ?? post.createdAt
                     )}

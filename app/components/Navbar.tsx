@@ -26,16 +26,8 @@ export default function Navbar() {
                         Explore
                     </Link>
 
-                    <Link href="/map" className="hover:text-green-800">
-                        Map
-                    </Link>
-
                     <Link href="/dashboard" className="hover:text-green-800">
-                        Dashboard
-                    </Link>
-
-                    <Link href="/ask" className="hover:text-green-800">
-                        Ask Your City
+                        Feed
                     </Link>
 
                     <Link href="/about" className="hover:text-green-800">

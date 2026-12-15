@@ -47,6 +47,7 @@ type LocationSelectorProps = {
     eyebrow?: string;
     heading?: string;
     subheading?: string;
+    requireExactLocation?: boolean;
     onLocationChange?: (location: {
         stateCode: string;
         stateName: string;
@@ -74,9 +75,10 @@ type LocationSelectorProps = {
 };
 
 export default function LocationSelector({
-    eyebrow = "EXPLORE BY LOCATION",
-    heading = "What\u2019s happening around you?",
-    subheading = "Select a location to explore public voices.",
+    eyebrow = "EXACT LOCATION",
+    heading = "Where is this happening?",
+    subheading = "Select your area and pin the exact location on the map.",
+    requireExactLocation = false,
     onLocationChange,
 }: LocationSelectorProps) {
     const [states, setStates] = useState<Location[]>([]);
@@ -109,7 +111,7 @@ export default function LocationSelector({
     const [locationSource, setLocationSource] = useState<
         "GPS" | "SEARCH" | "MANUAL_PIN" | "MANUAL_TEXT" | null
     >(null);
-    const [showMap, setShowMap] = useState(false);
+    const [showMap, setShowMap] = useState(true);
     const [manualLocalityMode, setManualLocalityMode] = useState(false);
 
     const [loading, setLoading] = useState(false);
@@ -133,7 +135,7 @@ export default function LocationSelector({
         setConfirmedLng(null);
         setLocationAccuracy(null);
         setLocationSource(null);
-        setShowMap(false);
+        setShowMap(true);
         setManualLocalityMode(false);
     }
 
@@ -727,16 +729,26 @@ export default function LocationSelector({
                                     onChange={(e) =>
                                         setStreetAddress(e.target.value)
                                     }
+                                    required={requireExactLocation}
                                     maxLength={200}
-                                    placeholder="Street / Road (optional)"
+                                    placeholder={
+                                        requireExactLocation
+                                            ? "Exact Street / Road / Address (required)"
+                                            : "Street / Road (optional)"
+                                    }
                                     className="rounded-lg border border-gray-300 bg-white p-3 text-sm"
                                 />
                                 <input
                                     type="text"
                                     value={landmark}
                                     onChange={(e) => setLandmark(e.target.value)}
+                                    required={requireExactLocation}
                                     maxLength={200}
-                                    placeholder="Nearby Landmark (optional)"
+                                    placeholder={
+                                        requireExactLocation
+                                            ? "Nearby Landmark (required)"
+                                            : "Nearby Landmark (optional)"
+                                    }
                                     className="rounded-lg border border-gray-300 bg-white p-3 text-sm"
                                 />
                             </div>
@@ -792,8 +804,13 @@ export default function LocationSelector({
                             type="text"
                             value={localityName}
                             onChange={(e) => setLocalityName(e.target.value)}
+                            required={requireExactLocation}
                             maxLength={150}
-                            placeholder="Locality / Hamlet (optional)"
+                            placeholder={
+                                requireExactLocation
+                                    ? "Locality / Hamlet (required)"
+                                    : "Locality / Hamlet (optional)"
+                            }
                             className="rounded-lg border border-gray-300 bg-white p-3 text-sm"
                         />
                         <input
@@ -806,17 +823,40 @@ export default function LocationSelector({
                                         .slice(0, 6)
                                 )
                             }
+                            required={requireExactLocation}
                             maxLength={6}
-                            placeholder="6-digit PIN Code (optional)"
+                            placeholder={
+                                requireExactLocation
+                                    ? "6-digit PIN Code (required)"
+                                    : "6-digit PIN Code (optional)"
+                            }
                             className="rounded-lg border border-gray-300 bg-white p-3 text-sm"
                         />
                         <input
                             type="text"
                             value={streetAddress}
                             onChange={(e) => setStreetAddress(e.target.value)}
+                            required={requireExactLocation}
                             maxLength={200}
-                            placeholder="Street / Road / Landmark (optional)"
-                            className="sm:col-span-2 rounded-lg border border-gray-300 bg-white p-3 text-sm"
+                            placeholder={
+                                requireExactLocation
+                                    ? "Exact Street / Road (required)"
+                                    : "Street / Road (optional)"
+                            }
+                            className="rounded-lg border border-gray-300 bg-white p-3 text-sm"
+                        />
+                        <input
+                            type="text"
+                            value={landmark}
+                            onChange={(e) => setLandmark(e.target.value)}
+                            required={requireExactLocation}
+                            maxLength={200}
+                            placeholder={
+                                requireExactLocation
+                                    ? "Nearby Landmark (required)"
+                                    : "Nearby Landmark (optional)"
+                            }
+                            className="rounded-lg border border-gray-300 bg-white p-3 text-sm"
                         />
                     </div>
                 </div>
@@ -850,7 +890,8 @@ export default function LocationSelector({
                 <div className="mt-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm font-semibold text-gray-800">
-                            Pin Exact Location on Map (optional)
+                            Pin Exact Location on Map{" "}
+                            {requireExactLocation ? "(Required)" : "(optional)"}
                         </p>
                         <button
                             type="button"

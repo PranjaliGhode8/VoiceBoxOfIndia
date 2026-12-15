@@ -74,6 +74,7 @@ model Post {
   title       String   @db.VarChar(120)
   description String   @db.Text
   category    String   @db.VarChar(100)
+  imageUrl    String?  @db.Text
 
   // Geographic information
   stateCode       String

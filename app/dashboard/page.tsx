@@ -3,230 +3,184 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import DashboardSummaryPanel from "../components/DashboardSummaryPanel";
 import { getCivicDashboardData } from "../lib/analytics";
+import { getPublishedPosts } from "../lib/posts";
 import {
     POST_TYPE_LABELS,
     RESOLUTION_STATUS_LABELS,
 } from "../lib/constants";
 
-function DistributionBar({
-    label,
-    count,
-    maxCount,
-}: {
-    label: string;
-    count: number;
-    maxCount: number;
-}) {
-    const pct = maxCount > 0 ? Math.round((count / maxCount) * 100) : 0;
-    return (
-        <div className="space-y-1">
-            <div className="flex items-center justify-between text-sm">
-                <span className="font-medium text-gray-800">{label}</span>
-                <span className="font-semibold text-gray-900">{count}</span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
-                <div
-                    className="h-full rounded-full bg-green-800"
-                    style={{ width: `${pct}%` }}
-                />
-            </div>
-        </div>
-    );
+function formatDate(iso: string): string {
+    return new Date(iso).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+    });
 }
 
-async function DashboardMetrics() {
+async function InstagramFeed() {
     await connection();
-    const data = await getCivicDashboardData();
-    const maxCategory = Math.max(1, ...data.byCategory.map((c) => c.count));
-    const maxState = Math.max(1, ...data.byState.map((s) => s.count));
-    const maxDistrict = Math.max(1, ...data.byDistrict.map((d) => d.count));
+    const [stats, feed] = await Promise.all([
+        getCivicDashboardData(),
+        getPublishedPosts({ page: 1, limit: 20 }),
+    ]);
 
     return (
-        <div className="space-y-8">
-            {/* KPI Cards */}
-            <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                        Published Posts
+        <div className="space-y-6">
+            {/* Compact Stats Strip */}
+            <div className="grid grid-cols-3 gap-3 rounded-2xl border border-gray-200 bg-white p-4 text-center shadow-sm">
+                <div>
+                    <p className="text-xl font-bold text-gray-900">
+                        {stats.totals.publishedPosts}
                     </p>
-                    <p className="mt-2 text-3xl font-bold text-gray-900">
-                        {data.totals.publishedPosts}
-                    </p>
+                    <p className="text-xs text-gray-500">Posts</p>
                 </div>
-                <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                        Citizen Support Votes
+                <div>
+                    <p className="text-xl font-bold text-green-800">
+                        {stats.totals.totalVotes}
                     </p>
-                    <p className="mt-2 text-3xl font-bold text-green-800">
-                        {data.totals.totalVotes}
-                    </p>
+                    <p className="text-xs text-gray-500">Supports</p>
                 </div>
-                <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                        Community Comments
+                <div>
+                    <p className="text-xl font-bold text-gray-900">
+                        {stats.totals.totalComments}
                     </p>
-                    <p className="mt-2 text-3xl font-bold text-gray-900">
-                        {data.totals.totalComments}
-                    </p>
+                    <p className="text-xs text-gray-500">Comments</p>
                 </div>
-            </section>
+            </div>
 
-            {data.totals.publishedPosts === 0 ? (
-                <section className="rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm space-y-3">
+            {feed.items.length === 0 ? (
+                <section className="rounded-2xl border border-gray-200 bg-white p-10 text-center shadow-sm space-y-3">
                     <h2 className="text-lg font-semibold text-gray-900">
-                        No published data yet
+                        No published posts yet
                     </h2>
                     <p className="text-sm text-gray-500">
-                        Dashboard charts populate automatically from published
-                        citizen submissions.
+                        Raise an issue with a photo and exact Uber-style map
+                        location to see it here once published.
                     </p>
                     <div className="pt-2">
                         <Link
                             href="/submit"
-                            className="inline-block rounded-lg bg-green-800 px-4 py-2 text-sm font-semibold text-white hover:bg-green-900"
+                            className="inline-block rounded-lg bg-green-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-900"
                         >
                             Raise an Issue
                         </Link>
                     </div>
                 </section>
             ) : (
-                <>
-                    {/* Type & Resolution */}
-                    <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
-                            <h2 className="text-lg font-bold text-gray-900">
-                                Submissions by Type
-                            </h2>
-                            <div className="space-y-3">
-                                {data.byType.map((item) => (
-                                    <DistributionBar
-                                        key={item.type}
-                                        label={
-                                            POST_TYPE_LABELS[item.type] ??
-                                            item.type
-                                        }
-                                        count={item.count}
-                                        maxCount={data.totals.publishedPosts}
-                                    />
-                                ))}
-                            </div>
-                        </div>
+                <div className="space-y-6">
+                    {feed.items.map((post) => {
+                        const exactAddress = [
+                            post.landmark ? `Near ${post.landmark}` : null,
+                            post.streetAddress,
+                            post.areaName ?? post.localityName,
+                            post.districtName,
+                            post.stateName,
+                            post.pinCode ? `PIN ${post.pinCode}` : null,
+                        ]
+                            .filter(Boolean)
+                            .join(", ");
 
-                        <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
-                            <h2 className="text-lg font-bold text-gray-900">
-                                Resolution Status Distribution
-                            </h2>
-                            <div className="space-y-3">
-                                {data.byResolutionStatus.map((item) => (
-                                    <DistributionBar
-                                        key={item.status}
-                                        label={
-                                            RESOLUTION_STATUS_LABELS[
-                                                item.status
-                                            ] ?? item.status
-                                        }
-                                        count={item.count}
-                                        maxCount={data.totals.publishedPosts}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-                    </section>
-
-                    {/* Category & States */}
-                    <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
-                            <h2 className="text-lg font-bold text-gray-900">
-                                Top Civic Categories
-                            </h2>
-                            <div className="space-y-3">
-                                {data.byCategory.map((item) => (
-                                    <DistributionBar
-                                        key={item.category}
-                                        label={item.category}
-                                        count={item.count}
-                                        maxCount={maxCategory}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
-                            <h2 className="text-lg font-bold text-gray-900">
-                                Top States / UTs
-                            </h2>
-                            <div className="space-y-3">
-                                {data.byState.map((item) => (
-                                    <DistributionBar
-                                        key={item.stateCode}
-                                        label={item.stateName}
-                                        count={item.count}
-                                        maxCount={maxState}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-                    </section>
-
-                    {/* Top Districts & Most Supported */}
-                    <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
-                            <h2 className="text-lg font-bold text-gray-900">
-                                Top Districts
-                            </h2>
-                            <div className="space-y-3">
-                                {data.byDistrict.map((item) => (
-                                    <DistributionBar
-                                        key={item.districtCode}
-                                        label={`${item.districtName}, ${item.stateName}`}
-                                        count={item.count}
-                                        maxCount={maxDistrict}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
-                            <h2 className="text-lg font-bold text-gray-900">
-                                Most Supported Voices
-                            </h2>
-                            <ul className="divide-y divide-gray-100">
-                                {data.topSupported.map((post) => (
-                                    <li
-                                        key={post.id}
-                                        className="py-3 first:pt-0 last:pb-0 flex items-start justify-between gap-3"
-                                    >
+                        return (
+                            <article
+                                key={post.id}
+                                className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm"
+                            >
+                                {/* Post Header */}
+                                <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+                                    <div className="flex items-center gap-2.5">
+                                        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-green-800 text-xs font-bold text-white">
+                                            IN
+                                        </div>
                                         <div>
-                                            <Link
-                                                href={`/posts/${post.id}`}
-                                                className="text-sm font-semibold text-gray-900 hover:text-green-800"
-                                            >
-                                                {post.title}
-                                            </Link>
-                                            <p className="mt-0.5 text-xs text-gray-500">
-                                                {post.category} &bull;{" "}
-                                                {post.districtName},{" "}
-                                                {post.stateName}
+                                            <p className="text-sm font-semibold text-gray-900">
+                                                {post.category}
+                                            </p>
+                                            <p className="text-xs text-gray-500">
+                                                {POST_TYPE_LABELS[post.type] ??
+                                                    post.type}{" "}
+                                                &bull;{" "}
+                                                {formatDate(
+                                                    post.publishedAt ??
+                                                        post.createdAt
+                                                )}
                                             </p>
                                         </div>
-                                        <span className="shrink-0 rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-semibold text-green-800">
-                                            {post.supportCount} support
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    </section>
+                                    </div>
 
-                    <DashboardSummaryPanel
-                        states={data.byState.map((s) => ({
-                            stateCode: s.stateCode,
-                            stateName: s.stateName,
-                        }))}
-                    />
-                </>
+                                    <span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-800">
+                                        {RESOLUTION_STATUS_LABELS[
+                                            post.resolutionStatus
+                                        ] ?? post.resolutionStatus}
+                                    </span>
+                                </div>
+
+                                {/* Picture */}
+                                {post.imageUrl ? (
+                                    <Link href={`/posts/${post.id}`}>
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                            src={post.imageUrl}
+                                            alt={post.title}
+                                            className="max-h-[460px] w-full bg-gray-100 object-cover"
+                                        />
+                                    </Link>
+                                ) : (
+                                    <div className="flex h-44 items-center justify-center bg-gray-100 text-xs text-gray-400">
+                                        No photo attached
+                                    </div>
+                                )}
+
+                                {/* Exact Location Bar directly below the picture */}
+                                <div className="border-y border-gray-100 bg-gray-50 px-4 py-2.5 text-xs">
+                                    <p className="font-semibold text-gray-900">
+                                        Exact Location: {exactAddress}
+                                    </p>
+                                    {post.latitude !== null &&
+                                        post.longitude !== null && (
+                                            <p className="mt-0.5 font-mono text-[11px] text-gray-500">
+                                                GPS: {post.latitude.toFixed(5)},{" "}
+                                                {post.longitude.toFixed(5)}
+                                            </p>
+                                        )}
+                                </div>
+
+                                {/* Caption & Actions */}
+                                <div className="space-y-2.5 p-4">
+                                    <div className="flex items-center justify-between text-xs font-semibold text-gray-700">
+                                        <div className="flex items-center gap-4">
+                                            <span>
+                                                {post.supportCount} supports
+                                            </span>
+                                            <span>
+                                                {post.commentCount} comments
+                                            </span>
+                                        </div>
+                                        <Link
+                                            href={`/posts/${post.id}`}
+                                            className="text-green-800 hover:underline"
+                                        >
+                                            View &amp; Support &rarr;
+                                        </Link>
+                                    </div>
+
+                                    <h2 className="text-base font-bold text-gray-900">
+                                        <Link
+                                            href={`/posts/${post.id}`}
+                                            className="hover:text-green-800"
+                                        >
+                                            {post.title}
+                                        </Link>
+                                    </h2>
+
+                                    <p className="text-sm leading-relaxed text-gray-700">
+                                        {post.descriptionPreview}
+                                    </p>
+                                </div>
+                            </article>
+                        );
+                    })}
+                </div>
             )}
         </div>
     );
@@ -237,34 +191,33 @@ export default function DashboardPage() {
         <div className="flex min-h-screen flex-col bg-[#f8f9f6]">
             <Navbar />
 
-            <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-10 space-y-8">
-                <div className="space-y-2">
-                    <p className="text-sm font-semibold text-green-800">
-                        CIVIC INTELLIGENCE
-                    </p>
-                    <h1 className="text-3xl font-bold text-gray-900">
-                        Civic Feedback Dashboard
-                    </h1>
-                    <p className="text-sm text-gray-600">
-                        Live aggregations from published citizen submissions.
-                        These metrics reflect platform submissions, not official
-                        government statistics.
-                    </p>
+            <main className="mx-auto w-full max-w-xl flex-1 px-4 py-8 space-y-6">
+                <div className="flex items-center justify-between gap-3">
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-green-800">
+                            Visual Civic Feed
+                        </p>
+                        <h1 className="text-2xl font-bold text-gray-900">
+                            Citizen Photo Feed
+                        </h1>
+                    </div>
+                    <Link
+                        href="/submit"
+                        className="rounded-lg bg-green-800 px-4 py-2 text-xs font-semibold text-white hover:bg-green-900"
+                    >
+                        + Raise Issue
+                    </Link>
                 </div>
 
                 <Suspense
                     fallback={
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                            {[1, 2, 3].map((n) => (
-                                <div
-                                    key={n}
-                                    className="h-28 animate-pulse rounded-2xl border border-gray-200 bg-white"
-                                />
-                            ))}
+                        <div className="space-y-4">
+                            <div className="h-20 animate-pulse rounded-2xl bg-white" />
+                            <div className="h-96 animate-pulse rounded-2xl bg-white" />
                         </div>
                     }
                 >
-                    <DashboardMetrics />
+                    <InstagramFeed />
                 </Suspense>
             </main>
 

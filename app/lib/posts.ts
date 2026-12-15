@@ -18,6 +18,7 @@ export type PublicPostSummary = {
     title: string;
     descriptionPreview: string;
     category: string;
+    imageUrl: string | null;
     stateCode: string;
     stateName: string;
     districtCode: string;
@@ -29,6 +30,10 @@ export type PublicPostSummary = {
     localityName: string | null;
     areaName: string | null;
     postOfficeName: string | null;
+    streetAddress: string | null;
+    landmark: string | null;
+    latitude: number | null;
+    longitude: number | null;
     moderationStatus: string;
     resolutionStatus: string;
     supportCount: number;
@@ -42,11 +47,7 @@ export type PublicPostDetail = Omit<PublicPostSummary, "descriptionPreview"> & {
     subdistrictCode: string | null;
     localBodyCode: string | null;
     villageCode: string | null;
-    streetAddress: string | null;
-    landmark: string | null;
     detectedAddress: string | null;
-    latitude: number | null;
-    longitude: number | null;
     locationAccuracy: number | null;
     locationSource: string | null;
     updatedAt: string;
@@ -123,6 +124,7 @@ export async function getPublishedPosts(filters: PostFeedFilters) {
                 title: true,
                 description: true,
                 category: true,
+                imageUrl: true,
                 stateCode: true,
                 stateName: true,
                 districtCode: true,
@@ -134,6 +136,10 @@ export async function getPublishedPosts(filters: PostFeedFilters) {
                 localityName: true,
                 areaName: true,
                 postOfficeName: true,
+                streetAddress: true,
+                landmark: true,
+                latitude: true,
+                longitude: true,
                 moderationStatus: true,
                 resolutionStatus: true,
                 createdAt: true,
@@ -156,6 +162,7 @@ export async function getPublishedPosts(filters: PostFeedFilters) {
         title: post.title,
         descriptionPreview: buildPreview(post.description),
         category: post.category,
+        imageUrl: post.imageUrl,
         stateCode: post.stateCode,
         stateName: post.stateName,
         districtCode: post.districtCode,
@@ -167,6 +174,10 @@ export async function getPublishedPosts(filters: PostFeedFilters) {
         localityName: post.localityName,
         areaName: post.areaName,
         postOfficeName: post.postOfficeName,
+        streetAddress: post.streetAddress,
+        landmark: post.landmark,
+        latitude: post.latitude,
+        longitude: post.longitude,
         moderationStatus: post.moderationStatus,
         resolutionStatus: post.resolutionStatus,
         supportCount: post._count.votes,
@@ -214,6 +225,7 @@ export async function getPublishedPostById(
         title: post.title,
         description: post.description,
         category: post.category,
+        imageUrl: post.imageUrl,
         stateCode: post.stateCode,
         stateName: post.stateName,
         districtCode: post.districtCode,

@@ -206,6 +206,68 @@ export async function POST(request: Request) {
         const detectedAddress = cleanString(payload.detectedAddress);
         const rawLocationSource = cleanString(payload.locationSource);
         const isManualLocality = payload.isManualLocality === true;
+        const rawImageUrl = cleanString(payload.imageUrl);
+
+        let imageUrl: string | null = null;
+        if (rawImageUrl) {
+            if (
+                !/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(
+                    rawImageUrl
+                )
+            ) {
+                return NextResponse.json(
+                    {
+                        success: false,
+                        message:
+                            "Picture must be a valid JPEG, PNG, or WebP image.",
+                    },
+                    { status: 400 }
+                );
+            }
+            // Limit encoded image size (~2.8 MB base64 ~= 2 MB binary)
+            if (rawImageUrl.length > 2_800_000) {
+                return NextResponse.json(
+                    {
+                        success: false,
+                        message: "Picture size must be 2 MB or smaller.",
+                    },
+                    { status: 400 }
+                );
+            }
+            imageUrl = rawImageUrl;
+        }
+
+        const requiresStrictEvidence =
+            type === "COMPLAINT" || type === "PUBLIC_CONCERN";
+
+        if (requiresStrictEvidence) {
+            if (!imageUrl) {
+                return NextResponse.json(
+                    {
+                        success: false,
+                        message:
+                            "A picture is required to raise a complaint or public concern.",
+                    },
+                    { status: 400 }
+                );
+            }
+            if (
+                !settlementType ||
+                !areaName ||
+                !pinCode ||
+                !streetAddress ||
+                !landmark
+            ) {
+                return NextResponse.json(
+                    {
+                        success: false,
+                        message:
+                            "Exact location details (Urban/Rural, locality, 6-digit PIN code, street/road, and landmark) are compulsory.",
+                    },
+                    { status: 400 }
+                );
+            }
+        }
 
         if (
             rawLocationSource &&
@@ -314,6 +376,17 @@ export async function POST(request: Request) {
             longitude = parsedLng;
         }
 
+        if (requiresStrictEvidence && (latitude === null || longitude === null)) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message:
+                        "Please pin and confirm the exact map location (GPS, map search, or pin drop) to raise a complaint or public concern.",
+                },
+                { status: 400 }
+            );
+        }
+
         const locationResult = await validateAndNormalizeLocation({
             stateCode,
             districtCode,
@@ -340,6 +413,7 @@ export async function POST(request: Request) {
                 title,
                 description,
                 category,
+                imageUrl,
                 stateCode: loc.stateCode,
                 stateName: loc.stateName,
                 districtCode: loc.districtCode,

@@ -80,6 +80,8 @@ export default function SubmitPostForm() {
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
     const [category, setCategory] = useState("");
+    const [imageUrl, setImageUrl] = useState<string | null>(null);
+    const [imageName, setImageName] = useState("");
     const [confirmed, setConfirmed] = useState(false);
     const [location, setLocation] = useState<SelectedLocation>(emptyLocation);
 
@@ -111,12 +113,40 @@ export default function SubmitPostForm() {
         setTitle("");
         setDescription("");
         setCategory("");
+        setImageUrl(null);
+        setImageName("");
         setConfirmed(false);
         setLocation(emptyLocation);
         setError("");
         setSimilarPosts([]);
         setSimilarChecked(false);
         setSubmittedPost(null);
+    }
+
+    function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
+        setError("");
+        const file = event.target.files?.[0];
+        if (!file) {
+            setImageUrl(null);
+            setImageName("");
+            return;
+        }
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+            setError("Please upload a JPEG, PNG, or WebP picture.");
+            return;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+            setError("Picture size must be 2 MB or smaller.");
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+            if (typeof reader.result === "string") {
+                setImageUrl(reader.result);
+                setImageName(file.name);
+            }
+        };
+        reader.readAsDataURL(file);
     }
 
     async function handleCheckSimilar() {
@@ -185,8 +215,31 @@ export default function SubmitPostForm() {
             setError("Please select a category.");
             return;
         }
+        if (!imageUrl) {
+            setError("Please upload a picture of the issue or location.");
+            return;
+        }
         if (!location.stateCode || !location.districtCode) {
             setError("Please select both a State/UT and a District.");
+            return;
+        }
+        if (
+            !location.settlementType ||
+            !location.areaName ||
+            !location.pinCode ||
+            !/^\d{6}$/.test(location.pinCode) ||
+            !location.streetAddress ||
+            !location.landmark
+        ) {
+            setError(
+                "All exact location fields (Urban/Rural, Locality/Area, 6-digit PIN code, Street/Road, and Landmark) are compulsory."
+            );
+            return;
+        }
+        if (location.latitude === null || location.longitude === null) {
+            setError(
+                "Please pin and confirm the exact location on the map (GPS, search, or click on the map)."
+            );
             return;
         }
         if (!confirmed) {
@@ -205,6 +258,7 @@ export default function SubmitPostForm() {
                     title: trimmedTitle,
                     description: trimmedDescription,
                     category,
+                    imageUrl,
                     stateCode: location.stateCode,
                     districtCode: location.districtCode,
                     settlementType: location.settlementType,
@@ -429,10 +483,41 @@ export default function SubmitPostForm() {
                 </select>
             </div>
 
+            <div>
+                <label
+                    htmlFor="post-image"
+                    className="mb-2 block text-sm font-semibold"
+                >
+                    Upload Picture (Required)
+                </label>
+                <input
+                    id="post-image"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    required
+                    onChange={handleImageChange}
+                    className="w-full rounded-lg border border-gray-300 bg-white p-3 text-sm"
+                />
+                {imageName && (
+                    <p className="mt-1 text-xs text-green-800">
+                        Selected: {imageName}
+                    </p>
+                )}
+                {imageUrl && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                        src={imageUrl}
+                        alt="Selected preview"
+                        className="mt-3 max-h-56 w-full rounded-xl border border-gray-200 object-cover"
+                    />
+                )}
+            </div>
+
             <LocationSelector
-                eyebrow="LOCATION"
-                heading="Where is this happening?"
-                subheading="Select your state and district. Local body details are optional where dataset coverage is unavailable."
+                eyebrow="EXACT LOCATION (COMPULSORY)"
+                heading="Pin the exact location"
+                subheading="Just like Uber, select your area, exact road, landmark, PIN code, and confirm the pin on the map."
+                requireExactLocation={true}
                 onLocationChange={handleLocationChange}
             />
 

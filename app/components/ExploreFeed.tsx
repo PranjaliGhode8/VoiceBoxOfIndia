@@ -3,10 +3,14 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
+    DESCRIPTION_MAX_LENGTH,
+    DESCRIPTION_MIN_LENGTH,
     POST_CATEGORIES,
     POST_TYPES,
     POST_TYPE_LABELS,
     RESOLUTION_STATUS_LABELS,
+    TITLE_MAX_LENGTH,
+    TITLE_MIN_LENGTH,
 } from "../lib/constants";
 import type { PublicPostSummary } from "../lib/posts";
 
@@ -29,6 +33,11 @@ const TYPE_BADGE_STYLES: Record<string, string> = {
     PUBLIC_CONCERN: "bg-purple-50 text-purple-800 border-purple-200",
 };
 
+const QUICK_POST_TYPES = [
+    { value: "SUGGESTION", label: "Suggestion / Improvement" },
+    { value: "APPRECIATION", label: "Appreciate a Change" },
+] as const;
+
 function formatDate(iso: string): string {
     return new Date(iso).toLocaleDateString("en-IN", {
         day: "numeric",
@@ -48,14 +57,32 @@ export default function ExploreFeed() {
 
     const [states, setStates] = useState<LocationOption[]>([]);
     const [districts, setDistricts] = useState<LocationOption[]>([]);
+    const [composeDistricts, setComposeDistricts] = useState<LocationOption[]>(
+        []
+    );
 
+    // Twitter-style quick composer state (Suggestions & Appreciations)
+    const [composeType, setComposeType] = useState<
+        "SUGGESTION" | "APPRECIATION"
+    >("SUGGESTION");
+    const [composeTitle, setComposeTitle] = useState("");
+    const [composeBody, setComposeBody] = useState("");
+    const [composeCategory, setComposeCategory] = useState<string>(
+        POST_CATEGORIES[0]
+    );
+    const [composeStateCode, setComposeStateCode] = useState("");
+    const [composeDistrictCode, setComposeDistrictCode] = useState("");
+    const [composeBusy, setComposeBusy] = useState(false);
+    const [composeError, setComposeError] = useState("");
+    const [composeSuccess, setComposeSuccess] = useState("");
+
+    // Feed filter state
     const [searchInput, setSearchInput] = useState("");
     const [q, setQ] = useState("");
     const [type, setType] = useState("");
     const [category, setCategory] = useState("");
     const [stateCode, setStateCode] = useState("");
     const [districtCode, setDistrictCode] = useState("");
-    const [settlementType, setSettlementType] = useState("");
     const [page, setPage] = useState(1);
 
     const [loading, setLoading] = useState(true);
@@ -64,7 +91,6 @@ export default function ExploreFeed() {
 
     useEffect(() => {
         let cancelled = false;
-
         async function loadStates() {
             try {
                 const res = await fetch("/api/locations/states");
@@ -74,10 +100,9 @@ export default function ExploreFeed() {
                     setStates(result.data);
                 }
             } catch {
-                // Keep filter usable even if state options fail to load
+                // Keep usable
             }
         }
-
         loadStates();
         return () => {
             cancelled = true;
@@ -86,9 +111,7 @@ export default function ExploreFeed() {
 
     useEffect(() => {
         if (!stateCode) return;
-
         let cancelled = false;
-
         async function loadDistricts() {
             try {
                 const res = await fetch(
@@ -100,15 +123,37 @@ export default function ExploreFeed() {
                     setDistricts(result.data);
                 }
             } catch {
-                // Ignore transient district load error
+                // Ignore
             }
         }
-
         loadDistricts();
         return () => {
             cancelled = true;
         };
     }, [stateCode]);
+
+    useEffect(() => {
+        if (!composeStateCode) return;
+        let cancelled = false;
+        async function loadComposeDistricts() {
+            try {
+                const res = await fetch(
+                    `/api/locations/districts?stateCode=${encodeURIComponent(composeStateCode)}`
+                );
+                if (!res.ok) return;
+                const result = await res.json();
+                if (!cancelled && Array.isArray(result.data)) {
+                    setComposeDistricts(result.data);
+                }
+            } catch {
+                // Ignore
+            }
+        }
+        loadComposeDistricts();
+        return () => {
+            cancelled = true;
+        };
+    }, [composeStateCode]);
 
     useEffect(() => {
         let cancelled = false;
@@ -125,7 +170,6 @@ export default function ExploreFeed() {
             if (category) params.set("category", category);
             if (stateCode) params.set("stateCode", stateCode);
             if (districtCode) params.set("districtCode", districtCode);
-            if (settlementType) params.set("settlementType", settlementType);
 
             try {
                 const res = await fetch(`/api/posts?${params.toString()}`);
@@ -167,7 +211,68 @@ export default function ExploreFeed() {
         return () => {
             cancelled = true;
         };
-    }, [page, q, type, category, stateCode, districtCode, settlementType]);
+    }, [page, q, type, category, stateCode, districtCode]);
+
+    async function handleQuickPost(e: React.FormEvent<HTMLFormElement>) {
+        e.preventDefault();
+        setComposeError("");
+        setComposeSuccess("");
+
+        const title = composeTitle.trim();
+        const description = composeBody.trim();
+
+        if (title.length < TITLE_MIN_LENGTH || title.length > TITLE_MAX_LENGTH) {
+            setComposeError(
+                `Headline must be between ${TITLE_MIN_LENGTH} and ${TITLE_MAX_LENGTH} characters.`
+            );
+            return;
+        }
+        if (
+            description.length < DESCRIPTION_MIN_LENGTH ||
+            description.length > DESCRIPTION_MAX_LENGTH
+        ) {
+            setComposeError(
+                `Post must be between ${DESCRIPTION_MIN_LENGTH} and ${DESCRIPTION_MAX_LENGTH} characters.`
+            );
+            return;
+        }
+        if (!composeStateCode || !composeDistrictCode) {
+            setComposeError("Please select your State/UT and District.");
+            return;
+        }
+
+        setComposeBusy(true);
+        try {
+            const res = await fetch("/api/posts", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    type: composeType,
+                    title,
+                    description,
+                    category: composeCategory,
+                    stateCode: composeStateCode,
+                    districtCode: composeDistrictCode,
+                }),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success) {
+                setComposeError(
+                    json.message ?? "Unable to share your post right now."
+                );
+                return;
+            }
+            setComposeTitle("");
+            setComposeBody("");
+            setComposeSuccess(
+                `Submitted (ID: ${json.data.id})! It will appear in the public timeline once approved by a moderator.`
+            );
+        } catch {
+            setComposeError("Network error while sharing your post.");
+        } finally {
+            setComposeBusy(false);
+        }
+    }
 
     function handleSearchSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
@@ -199,7 +304,6 @@ export default function ExploreFeed() {
             setCategory(parsed.category ?? "");
             setStateCode(parsed.stateCode ?? "");
             setDistrictCode(parsed.districtCode ?? "");
-            setSettlementType(parsed.settlementType ?? "");
             setQ(parsed.q ?? "");
             setPage(1);
         } catch {
@@ -207,13 +311,6 @@ export default function ExploreFeed() {
         } finally {
             setAiSearching(false);
         }
-    }
-
-    function handleStateChange(nextState: string) {
-        setStateCode(nextState);
-        setDistrictCode("");
-        setDistricts([]);
-        setPage(1);
     }
 
     function clearAllFilters() {
@@ -224,33 +321,156 @@ export default function ExploreFeed() {
         setStateCode("");
         setDistrictCode("");
         setDistricts([]);
-        setSettlementType("");
         setPage(1);
     }
 
     const hasActiveFilters = Boolean(
-        q || type || category || stateCode || districtCode || settlementType
+        q || type || category || stateCode || districtCode
     );
 
     return (
         <div className="space-y-6">
-            {/* Search & Filters */}
+            {/* Twitter-style Quick Composer for Suggestions & Appreciations */}
             <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-bold text-gray-900">
+                        Share a Suggestion, Improvement, or Appreciation
+                    </h2>
+                    <Link
+                        href="/submit"
+                        className="text-xs font-semibold text-green-800 hover:underline"
+                    >
+                        Raising a Complaint? Use Exact Location Form &rarr;
+                    </Link>
+                </div>
+
+                <form onSubmit={handleQuickPost} className="space-y-3">
+                    <div className="flex flex-wrap gap-2">
+                        {QUICK_POST_TYPES.map((item) => (
+                            <button
+                                key={item.value}
+                                type="button"
+                                onClick={() => setComposeType(item.value)}
+                                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                                    composeType === item.value
+                                        ? "bg-green-800 text-white"
+                                        : "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                                }`}
+                            >
+                                {item.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <input
+                        type="text"
+                        value={composeTitle}
+                        onChange={(e) => setComposeTitle(e.target.value)}
+                        maxLength={TITLE_MAX_LENGTH}
+                        placeholder="Short headline (e.g., Solar lights along Ward 5 park look great!)"
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    />
+
+                    <textarea
+                        rows={3}
+                        value={composeBody}
+                        onChange={(e) => setComposeBody(e.target.value)}
+                        maxLength={DESCRIPTION_MAX_LENGTH}
+                        placeholder="What improvement do you suggest or what positive change do you appreciate?"
+                        className="w-full rounded-lg border border-gray-300 p-3 text-sm"
+                    />
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <select
+                            value={composeCategory}
+                            onChange={(e) => setComposeCategory(e.target.value)}
+                            aria-label="Category"
+                            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs"
+                        >
+                            {POST_CATEGORIES.map((c) => (
+                                <option key={c} value={c}>
+                                    {c}
+                                </option>
+                            ))}
+                        </select>
+
+                        <select
+                            value={composeStateCode}
+                            onChange={(e) => {
+                                setComposeStateCode(e.target.value);
+                                setComposeDistrictCode("");
+                                setComposeDistricts([]);
+                            }}
+                            aria-label="Your State"
+                            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs"
+                        >
+                            <option value="">Select State / UT</option>
+                            {states.map((s) => (
+                                <option key={s.code} value={s.code}>
+                                    {s.name}
+                                </option>
+                            ))}
+                        </select>
+
+                        <select
+                            value={composeDistrictCode}
+                            onChange={(e) =>
+                                setComposeDistrictCode(e.target.value)
+                            }
+                            disabled={!composeStateCode}
+                            aria-label="Your District"
+                            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs disabled:bg-gray-100"
+                        >
+                            <option value="">Select District</option>
+                            {composeDistricts.map((d) => (
+                                <option key={d.code} value={d.code}>
+                                    {d.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {composeError && (
+                        <p role="alert" className="text-xs text-red-700">
+                            {composeError}
+                        </p>
+                    )}
+
+                    {composeSuccess && (
+                        <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800">
+                            {composeSuccess}
+                        </p>
+                    )}
+
+                    <div className="flex justify-end">
+                        <button
+                            type="submit"
+                            disabled={composeBusy}
+                            className="rounded-full bg-green-800 px-5 py-2 text-xs font-semibold text-white hover:bg-green-900 disabled:opacity-60"
+                        >
+                            {composeBusy ? "Posting..." : "Post to Timeline"}
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            {/* Search & Filters */}
+            <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm space-y-3">
                 <form
                     onSubmit={handleSearchSubmit}
-                    className="flex flex-col gap-3 sm:flex-row"
+                    className="flex flex-col gap-2 sm:flex-row"
                 >
                     <input
                         type="search"
                         value={searchInput}
                         onChange={(e) => setSearchInput(e.target.value)}
-                        placeholder="Search by keyword or try 'water supply complaints in Maharashtra'..."
-                        className="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-sm"
+                        placeholder="Search timeline..."
+                        className="flex-1 rounded-full border border-gray-300 px-4 py-2 text-sm"
                     />
                     <div className="flex gap-2">
                         <button
                             type="submit"
-                            className="rounded-lg bg-green-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-900"
+                            className="rounded-full bg-green-800 px-4 py-2 text-xs font-semibold text-white hover:bg-green-900"
                         >
                             Search
                         </button>
@@ -258,14 +478,14 @@ export default function ExploreFeed() {
                             type="button"
                             disabled={aiSearching}
                             onClick={handleSmartSearch}
-                            className="rounded-lg border border-green-700 bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-800 hover:bg-green-100 disabled:opacity-60"
+                            className="rounded-full border border-green-700 bg-green-50 px-4 py-2 text-xs font-semibold text-green-800 hover:bg-green-100 disabled:opacity-60"
                         >
-                            {aiSearching ? "Parsing..." : "Smart AI Search"}
+                            {aiSearching ? "Parsing..." : "Smart AI"}
                         </button>
                     </div>
                 </form>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <select
                         value={type}
                         onChange={(e) => {
@@ -273,9 +493,9 @@ export default function ExploreFeed() {
                             setPage(1);
                         }}
                         aria-label="Filter by post type"
-                        className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+                        className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
                     >
-                        <option value="">All Post Types</option>
+                        <option value="">All Types</option>
                         {POST_TYPES.map((item) => (
                             <option key={item.value} value={item.value}>
                                 {item.label}
@@ -290,7 +510,7 @@ export default function ExploreFeed() {
                             setPage(1);
                         }}
                         aria-label="Filter by category"
-                        className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+                        className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
                     >
                         <option value="">All Categories</option>
                         {POST_CATEGORIES.map((item) => (
@@ -302,11 +522,16 @@ export default function ExploreFeed() {
 
                     <select
                         value={stateCode}
-                        onChange={(e) => handleStateChange(e.target.value)}
+                        onChange={(e) => {
+                            setStateCode(e.target.value);
+                            setDistrictCode("");
+                            setDistricts([]);
+                            setPage(1);
+                        }}
                         aria-label="Filter by state"
-                        className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+                        className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
                     >
-                        <option value="">All States / UTs</option>
+                        <option value="">All States</option>
                         {states.map((item) => (
                             <option key={item.code} value={item.code}>
                                 {item.name}
@@ -322,7 +547,7 @@ export default function ExploreFeed() {
                         }}
                         disabled={!stateCode}
                         aria-label="Filter by district"
-                        className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm disabled:bg-gray-100"
+                        className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs disabled:bg-gray-100"
                     >
                         <option value="">All Districts</option>
                         {districts.map((item) => (
@@ -331,32 +556,15 @@ export default function ExploreFeed() {
                             </option>
                         ))}
                     </select>
-
-                    <select
-                        value={settlementType}
-                        onChange={(e) => {
-                            setSettlementType(e.target.value);
-                            setPage(1);
-                        }}
-                        aria-label="Filter by urban or rural"
-                        className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-                    >
-                        <option value="">Urban &amp; Rural</option>
-                        <option value="URBAN">Urban</option>
-                        <option value="RURAL">Rural</option>
-                    </select>
                 </div>
 
                 {hasActiveFilters && (
-                    <div className="flex items-center justify-between border-t border-gray-100 pt-3 text-sm">
-                        <span className="text-gray-600">
-                            Showing {pagination.total} matching{" "}
-                            {pagination.total === 1 ? "post" : "posts"}
-                        </span>
+                    <div className="flex items-center justify-between text-xs text-gray-600">
+                        <span>{pagination.total} matching posts</span>
                         <button
                             type="button"
                             onClick={clearAllFilters}
-                            className="font-medium text-green-800 hover:underline"
+                            className="font-semibold text-green-800 hover:underline"
                         >
                             Clear filters
                         </button>
@@ -364,7 +572,6 @@ export default function ExploreFeed() {
                 )}
             </section>
 
-            {/* Error State */}
             {error && (
                 <div
                     role="alert"
@@ -374,71 +581,48 @@ export default function ExploreFeed() {
                 </div>
             )}
 
-            {/* Loading State */}
-            {loading && (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {[1, 2, 3, 4].map((n) => (
+            {/* Twitter-style Timeline */}
+            {loading ? (
+                <div className="space-y-3">
+                    {[1, 2, 3].map((n) => (
                         <div
                             key={n}
-                            className="h-44 animate-pulse rounded-2xl border border-gray-200 bg-white p-5"
+                            className="h-32 animate-pulse rounded-2xl border border-gray-200 bg-white"
                         />
                     ))}
                 </div>
-            )}
+            ) : posts.length === 0 ? (
+                <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-sm text-gray-500">
+                    No published posts match your filters yet.
+                </div>
+            ) : (
+                <div className="divide-y divide-gray-200 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+                    {posts.map((post) => {
+                        const locationText = [
+                            post.areaName ?? post.localityName,
+                            post.districtName,
+                            post.stateName,
+                        ]
+                            .filter(Boolean)
+                            .join(", ");
 
-            {/* Empty State */}
-            {!loading && !error && posts.length === 0 && (
-                <section className="rounded-2xl border border-gray-200 bg-white p-10 text-center shadow-sm">
-                    <h2 className="text-lg font-semibold text-gray-900">
-                        No published posts found
-                    </h2>
-                    <p className="mt-2 text-sm text-gray-500">
-                        {hasActiveFilters
-                            ? "Try adjusting your search or location filters."
-                            : "Published civic voices will appear here once reviewed."}
-                    </p>
-                    <div className="mt-5 flex justify-center gap-3">
-                        {hasActiveFilters && (
-                            <button
-                                type="button"
-                                onClick={clearAllFilters}
-                                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50"
+                        return (
+                            <article
+                                key={post.id}
+                                className="p-4 transition hover:bg-gray-50"
                             >
-                                Reset Filters
-                            </button>
-                        )}
-                        <Link
-                            href="/submit"
-                            className="rounded-lg bg-green-800 px-4 py-2 text-sm font-medium text-white hover:bg-green-900"
-                        >
-                            Raise an Issue
-                        </Link>
-                    </div>
-                </section>
-            )}
+                                <div className="flex items-start gap-3">
+                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-800 text-xs font-bold text-white">
+                                        {post.stateName.slice(0, 2).toUpperCase()}
+                                    </div>
 
-            {/* Post Cards */}
-            {!loading && !error && posts.length > 0 && (
-                <>
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        {posts.map((post) => {
-                            const locationText = [
-                                post.localBodyName,
-                                post.districtName,
-                                post.stateName,
-                            ]
-                                .filter(Boolean)
-                                .join(", ");
-
-                            return (
-                                <article
-                                    key={post.id}
-                                    className="flex flex-col justify-between rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-green-300"
-                                >
-                                    <div>
+                                    <div className="min-w-0 flex-1 space-y-1.5">
                                         <div className="flex flex-wrap items-center gap-2 text-xs">
+                                            <span className="font-bold text-gray-900">
+                                                {post.category}
+                                            </span>
                                             <span
-                                                className={`rounded-full border px-2.5 py-0.5 font-semibold ${
+                                                className={`rounded-full border px-2 py-0.5 font-semibold ${
                                                     TYPE_BADGE_STYLES[
                                                         post.type
                                                     ] ??
@@ -448,89 +632,89 @@ export default function ExploreFeed() {
                                                 {POST_TYPE_LABELS[post.type] ??
                                                     post.type}
                                             </span>
-                                            <span className="rounded-full bg-gray-100 px-2.5 py-0.5 font-medium text-gray-700">
-                                                {post.category}
-                                            </span>
-                                            <span className="rounded-full bg-green-50 px-2.5 py-0.5 font-medium text-green-800">
-                                                {RESOLUTION_STATUS_LABELS[
-                                                    post.resolutionStatus
-                                                ] ?? post.resolutionStatus}
-                                            </span>
-                                        </div>
-
-                                        <h2 className="mt-3 text-lg font-bold text-gray-900">
-                                            <Link
-                                                href={`/posts/${post.id}`}
-                                                className="hover:text-green-800"
-                                            >
-                                                {post.title}
-                                            </Link>
-                                        </h2>
-
-                                        <p className="mt-2 text-sm leading-relaxed text-gray-600">
-                                            {post.descriptionPreview}
-                                        </p>
-                                    </div>
-
-                                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500">
-                                        <span>{locationText}</span>
-                                        <div className="flex items-center gap-3">
-                                            <span>
-                                                {post.supportCount} support
-                                            </span>
-                                            <span>
-                                                {post.commentCount} comments
-                                            </span>
-                                            <span>
+                                            <span className="text-gray-400">
+                                                &bull;{" "}
                                                 {formatDate(
                                                     post.publishedAt ??
                                                         post.createdAt
                                                 )}
                                             </span>
                                         </div>
-                                    </div>
-                                </article>
-                            );
-                        })}
-                    </div>
 
-                    {/* Pagination */}
-                    {pagination.totalPages > 1 && (
-                        <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm">
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setPage((prev) => Math.max(1, prev - 1))
-                                }
-                                disabled={pagination.page <= 1}
-                                className="rounded-lg border border-gray-300 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                Previous
-                            </button>
-                            <span className="text-gray-600">
-                                Page {pagination.page} of{" "}
-                                {pagination.totalPages}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setPage((prev) =>
-                                        Math.min(
-                                            pagination.totalPages,
-                                            prev + 1
-                                        )
-                                    )
-                                }
-                                disabled={
-                                    pagination.page >= pagination.totalPages
-                                }
-                                className="rounded-lg border border-gray-300 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                Next
-                            </button>
-                        </div>
-                    )}
-                </>
+                                        <h3 className="text-base font-bold text-gray-900">
+                                            <Link
+                                                href={`/posts/${post.id}`}
+                                                className="hover:text-green-800"
+                                            >
+                                                {post.title}
+                                            </Link>
+                                        </h3>
+
+                                        <p className="text-sm leading-relaxed text-gray-700">
+                                            {post.descriptionPreview}
+                                        </p>
+
+                                        {post.imageUrl && (
+                                            <Link href={`/posts/${post.id}`}>
+                                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                <img
+                                                    src={post.imageUrl}
+                                                    alt={post.title}
+                                                    className="mt-2 max-h-64 w-full rounded-xl border border-gray-200 object-cover"
+                                                />
+                                            </Link>
+                                        )}
+
+                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-gray-500">
+                                            <span>{locationText}</span>
+                                            <div className="flex items-center gap-4">
+                                                <span>
+                                                    {post.supportCount} support
+                                                </span>
+                                                <span>
+                                                    {post.commentCount} replies
+                                                </span>
+                                                <span className="text-green-800 font-medium">
+                                                    {RESOLUTION_STATUS_LABELS[
+                                                        post.resolutionStatus
+                                                    ] ?? post.resolutionStatus}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </article>
+                        );
+                    })}
+                </div>
+            )}
+
+            {pagination.totalPages > 1 && (
+                <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm">
+                    <button
+                        type="button"
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        disabled={pagination.page <= 1}
+                        className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                    >
+                        Previous
+                    </button>
+                    <span className="text-xs text-gray-600">
+                        Page {pagination.page} of {pagination.totalPages}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() =>
+                            setPage((p) =>
+                                Math.min(pagination.totalPages, p + 1)
+                            )
+                        }
+                        disabled={pagination.page >= pagination.totalPages}
+                        className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                    >
+                        Next
+                    </button>
+                </div>
             )}
         </div>
     );

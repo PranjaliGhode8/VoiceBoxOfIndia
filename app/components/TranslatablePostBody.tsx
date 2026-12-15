@@ -13,6 +13,7 @@ type TranslatablePostBodyProps = {
     postId: string;
     originalTitle: string;
     originalDescription: string;
+    imageUrl?: string | null;
     submittedDateLabel: string;
     locationLabel: string;
     settlementLabel: string | null;
@@ -30,6 +31,7 @@ export default function TranslatablePostBody({
     postId,
     originalTitle,
     originalDescription,
+    imageUrl,
     submittedDateLabel,
     locationLabel,
     settlementLabel,
@@ -126,6 +128,15 @@ export default function TranslatablePostBody({
                 >
                     {error}
                 </p>
+            )}
+
+            {imageUrl && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                    src={imageUrl}
+                    alt={displayTitle}
+                    className="max-h-96 w-full rounded-xl border border-gray-200 object-cover"
+                />
             )}
 
             <div className="rounded-xl bg-gray-50 p-4 text-sm text-gray-700 space-y-1">
