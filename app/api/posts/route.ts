@@ -14,6 +14,7 @@ import {
 } from "../../lib/constants";
 import { validateAndNormalizeLocation } from "../../lib/locations";
 import type {
+    LocationSource,
     PostType,
     SettlementType,
 } from "../../generated/prisma/client";
@@ -21,6 +22,12 @@ import type {
 const allowedTypes = new Set<string>(POST_TYPES.map((t) => t.value));
 const allowedCategories = new Set<string>(POST_CATEGORIES);
 const allowedSettlementTypes = new Set<string>(SETTLEMENT_TYPES);
+const allowedLocationSources = new Set<string>([
+    "GPS",
+    "SEARCH",
+    "MANUAL_PIN",
+    "MANUAL_TEXT",
+]);
 
 function cleanString(value: unknown): string | null {
     if (typeof value !== "string") return null;
@@ -191,8 +198,44 @@ export async function POST(request: Request) {
         const villageCode = cleanString(payload.villageCode);
         const pinCode = cleanString(payload.pinCode);
         const localityName = cleanString(payload.localityName);
+        const areaName = cleanString(payload.areaName) ?? localityName;
+        const areaCode = cleanString(payload.areaCode);
+        const postOfficeName = cleanString(payload.postOfficeName);
         const streetAddress = cleanString(payload.streetAddress);
+        const landmark = cleanString(payload.landmark);
+        const detectedAddress = cleanString(payload.detectedAddress);
+        const rawLocationSource = cleanString(payload.locationSource);
         const isManualLocality = payload.isManualLocality === true;
+
+        if (
+            rawLocationSource &&
+            !allowedLocationSources.has(rawLocationSource)
+        ) {
+            return NextResponse.json(
+                { success: false, message: "Invalid location source." },
+                { status: 400 }
+            );
+        }
+
+        const rawAccuracy = payload.locationAccuracy;
+        let locationAccuracy: number | null = null;
+        if (
+            rawAccuracy !== null &&
+            rawAccuracy !== undefined &&
+            rawAccuracy !== ""
+        ) {
+            const parsedAcc = Number(rawAccuracy);
+            if (!Number.isFinite(parsedAcc) || parsedAcc < 0 || parsedAcc > 100000) {
+                return NextResponse.json(
+                    {
+                        success: false,
+                        message: "Location accuracy must be a valid positive number.",
+                    },
+                    { status: 400 }
+                );
+            }
+            locationAccuracy = parsedAcc;
+        }
 
         if (pinCode && !/^\d{6}$/.test(pinCode)) {
             return NextResponse.json(
@@ -266,9 +309,9 @@ export async function POST(request: Request) {
                     { status: 400 }
                 );
             }
-            // Round to 3 decimal places (~110m) to protect exact home addresses
-            latitude = Math.round(parsedLat * 1000) / 1000;
-            longitude = Math.round(parsedLng * 1000) / 1000;
+            // Preserve user-selected coordinates exactly without silently modifying them
+            latitude = parsedLat;
+            longitude = parsedLng;
         }
 
         const locationResult = await validateAndNormalizeLocation({
@@ -310,10 +353,19 @@ export async function POST(request: Request) {
                 localBodyName: loc.localBodyName,
                 villageCode: loc.villageCode,
                 pinCode,
-                localityName,
+                localityName: localityName?.slice(0, 150) ?? null,
+                areaName: areaName?.slice(0, 150) ?? null,
+                areaCode: areaCode?.slice(0, 50) ?? null,
+                postOfficeName: postOfficeName?.slice(0, 150) ?? null,
                 streetAddress,
+                landmark: landmark?.slice(0, 200) ?? null,
+                detectedAddress: detectedAddress?.slice(0, 400) ?? null,
                 latitude,
                 longitude,
+                locationAccuracy,
+                locationSource: rawLocationSource
+                    ? (rawLocationSource as LocationSource)
+                    : null,
                 isManualLocality,
             },
         });

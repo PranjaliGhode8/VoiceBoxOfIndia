@@ -27,6 +27,8 @@ export type PublicPostSummary = {
     localBodyName: string | null;
     pinCode: string | null;
     localityName: string | null;
+    areaName: string | null;
+    postOfficeName: string | null;
     moderationStatus: string;
     resolutionStatus: string;
     supportCount: number;
@@ -41,8 +43,12 @@ export type PublicPostDetail = Omit<PublicPostSummary, "descriptionPreview"> & {
     localBodyCode: string | null;
     villageCode: string | null;
     streetAddress: string | null;
+    landmark: string | null;
+    detectedAddress: string | null;
     latitude: number | null;
     longitude: number | null;
+    locationAccuracy: number | null;
+    locationSource: string | null;
     updatedAt: string;
 };
 
@@ -126,6 +132,8 @@ export async function getPublishedPosts(filters: PostFeedFilters) {
                 localBodyName: true,
                 pinCode: true,
                 localityName: true,
+                areaName: true,
+                postOfficeName: true,
                 moderationStatus: true,
                 resolutionStatus: true,
                 createdAt: true,
@@ -157,6 +165,8 @@ export async function getPublishedPosts(filters: PostFeedFilters) {
         localBodyName: post.localBodyName,
         pinCode: post.pinCode,
         localityName: post.localityName,
+        areaName: post.areaName,
+        postOfficeName: post.postOfficeName,
         moderationStatus: post.moderationStatus,
         resolutionStatus: post.resolutionStatus,
         supportCount: post._count.votes,
@@ -216,9 +226,15 @@ export async function getPublishedPostById(
         villageCode: post.villageCode,
         pinCode: post.pinCode,
         localityName: post.localityName,
+        areaName: post.areaName,
+        postOfficeName: post.postOfficeName,
         streetAddress: post.streetAddress,
+        landmark: post.landmark,
+        detectedAddress: post.detectedAddress,
         latitude: post.latitude,
         longitude: post.longitude,
+        locationAccuracy: post.locationAccuracy,
+        locationSource: post.locationSource,
         moderationStatus: post.moderationStatus,
         resolutionStatus: post.resolutionStatus,
         supportCount: post._count.votes,

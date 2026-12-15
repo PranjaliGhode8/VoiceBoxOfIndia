@@ -26,9 +26,15 @@ type SelectedLocation = {
     villageCode: string | null;
     pinCode: string | null;
     localityName: string | null;
+    areaName: string | null;
+    postOfficeName: string | null;
     streetAddress: string | null;
+    landmark: string | null;
+    detectedAddress: string | null;
     latitude: number | null;
     longitude: number | null;
+    locationAccuracy: number | null;
+    locationSource: "GPS" | "SEARCH" | "MANUAL_PIN" | "MANUAL_TEXT" | null;
     isManualLocality: boolean;
 };
 
@@ -57,9 +63,15 @@ const emptyLocation: SelectedLocation = {
     villageCode: null,
     pinCode: null,
     localityName: null,
+    areaName: null,
+    postOfficeName: null,
     streetAddress: null,
+    landmark: null,
+    detectedAddress: null,
     latitude: null,
     longitude: null,
+    locationAccuracy: null,
+    locationSource: null,
     isManualLocality: false,
 };
 
@@ -201,9 +213,15 @@ export default function SubmitPostForm() {
                     villageCode: location.villageCode,
                     pinCode: location.pinCode,
                     localityName: location.localityName,
+                    areaName: location.areaName,
+                    postOfficeName: location.postOfficeName,
                     streetAddress: location.streetAddress,
+                    landmark: location.landmark,
+                    detectedAddress: location.detectedAddress,
                     latitude: location.latitude,
                     longitude: location.longitude,
+                    locationAccuracy: location.locationAccuracy,
+                    locationSource: location.locationSource,
                     isManualLocality: location.isManualLocality,
                 }),
             });

@@ -34,8 +34,9 @@ async function PostDetailContent({
     }
 
     const locationParts = [
+        post.landmark ? `Near ${post.landmark}` : null,
         post.streetAddress,
-        post.localityName,
+        post.areaName ?? post.localityName,
         post.localBodyName,
         post.subdistrictName,
         post.districtName,

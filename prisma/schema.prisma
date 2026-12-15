@@ -35,6 +35,13 @@ enum ResolutionStatus {
 }
 
 // Geographic classification
+enum LocationSource {
+  GPS
+  SEARCH
+  MANUAL_PIN
+  MANUAL_TEXT
+}
+
 enum SettlementType {
   URBAN
   RURAL
@@ -81,12 +88,19 @@ model Post {
   localBodyCode   String?
   localBodyName   String?
   villageCode     String?
-  pinCode         String?         @db.VarChar(6)
-  localityName    String?         @db.VarChar(150)
-  streetAddress   String?         @db.VarChar(200)
-  latitude        Float?
-  longitude       Float?
-  isManualLocality Boolean        @default(false)
+  pinCode          String?         @db.VarChar(6)
+  localityName     String?         @db.VarChar(150)
+  areaName         String?         @db.VarChar(150)
+  areaCode         String?         @db.VarChar(50)
+  postOfficeName   String?         @db.VarChar(150)
+  streetAddress    String?         @db.VarChar(200)
+  landmark         String?         @db.VarChar(200)
+  detectedAddress  String?         @db.VarChar(400)
+  latitude         Float?
+  longitude        Float?
+  locationAccuracy Float?
+  locationSource   LocationSource?
+  isManualLocality Boolean         @default(false)
 
   // Review and resolution
   moderationStatus ModerationStatus @default(PENDING_REVIEW)

@@ -1,7 +1,19 @@
 
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { MapConfirmedLocation } from "./InteractiveLocationMap";
+
+const InteractiveLocationMap = dynamic(
+    () => import("./InteractiveLocationMap"),
+    {
+        ssr: false,
+        loading: () => (
+            <div className="h-64 animate-pulse rounded-xl border border-gray-200 bg-gray-100" />
+        ),
+    }
+);
 
 type Location = {
     code: string;
@@ -48,9 +60,15 @@ type LocationSelectorProps = {
         villageCode: string | null;
         pinCode: string | null;
         localityName: string | null;
+        areaName: string | null;
+        postOfficeName: string | null;
         streetAddress: string | null;
+        landmark: string | null;
+        detectedAddress: string | null;
         latitude: number | null;
         longitude: number | null;
+        locationAccuracy: number | null;
+        locationSource: "GPS" | "SEARCH" | "MANUAL_PIN" | "MANUAL_TEXT" | null;
         isManualLocality: boolean;
     }) => void;
 };
@@ -80,9 +98,18 @@ export default function LocationSelector({
     const [pinCode, setPinCode] = useState("");
     const [localityName, setLocalityName] = useState("");
     const [streetAddress, setStreetAddress] = useState("");
-    const [latitudeInput, setLatitudeInput] = useState("");
-    const [longitudeInput, setLongitudeInput] = useState("");
-    const [geoBusy, setGeoBusy] = useState(false);
+    const [landmark, setLandmark] = useState("");
+    const [postOfficeName, setPostOfficeName] = useState<string | null>(null);
+    const [detectedAddress, setDetectedAddress] = useState<string | null>(null);
+    const [confirmedLat, setConfirmedLat] = useState<number | null>(null);
+    const [confirmedLng, setConfirmedLng] = useState<number | null>(null);
+    const [locationAccuracy, setLocationAccuracy] = useState<number | null>(
+        null
+    );
+    const [locationSource, setLocationSource] = useState<
+        "GPS" | "SEARCH" | "MANUAL_PIN" | "MANUAL_TEXT" | null
+    >(null);
+    const [showMap, setShowMap] = useState(false);
     const [manualLocalityMode, setManualLocalityMode] = useState(false);
 
     const [loading, setLoading] = useState(false);
@@ -98,33 +125,37 @@ export default function LocationSelector({
         setLocalityMatches([]);
         setPinCode("");
         setLocalityName("");
+        setPostOfficeName(null);
         setStreetAddress("");
-        setLatitudeInput("");
-        setLongitudeInput("");
+        setLandmark("");
+        setDetectedAddress(null);
+        setConfirmedLat(null);
+        setConfirmedLng(null);
+        setLocationAccuracy(null);
+        setLocationSource(null);
+        setShowMap(false);
         setManualLocalityMode(false);
     }
 
-    function handleUseCurrentLocation() {
-        if (!navigator.geolocation) {
-            setError("Browser geolocation is not supported.");
-            return;
+    function handleMapConfirmed(loc: MapConfirmedLocation) {
+        setConfirmedLat(loc.latitude);
+        setConfirmedLng(loc.longitude);
+        setLocationAccuracy(loc.locationAccuracy);
+        setLocationSource(loc.locationSource);
+        setDetectedAddress(loc.detectedAddress);
+
+        if (!localityName.trim() && loc.areaName) {
+            setLocalityName(loc.areaName);
         }
-        setGeoBusy(true);
-        setError("");
-        navigator.geolocation.getCurrentPosition(
-            (pos) => {
-                setLatitudeInput(pos.coords.latitude.toFixed(3));
-                setLongitudeInput(pos.coords.longitude.toFixed(3));
-                setGeoBusy(false);
-            },
-            () => {
-                setError(
-                    "Unable to access your current location. You can enter coordinates manually or skip this optional field."
-                );
-                setGeoBusy(false);
-            },
-            { enableHighAccuracy: false, timeout: 8000 }
-        );
+        if (!pinCode.trim() && loc.pinCode) {
+            setPinCode(loc.pinCode);
+        }
+        if (!postOfficeName && loc.postOfficeName) {
+            setPostOfficeName(loc.postOfficeName);
+        }
+        if (!landmark.trim() && loc.landmark) {
+            setLandmark(loc.landmark);
+        }
     }
 
     function handleStateChange(nextStateCode: string) {
@@ -352,43 +383,46 @@ export default function LocationSelector({
                 ? selectedUrbanBody
                 : selectedRuralBody;
 
-        const parsedLat =
-            latitudeInput.trim() !== "" ? Number(latitudeInput.trim()) : null;
-        const parsedLng =
-            longitudeInput.trim() !== "" ? Number(longitudeInput.trim()) : null;
+        if (typeof onLocationChangeRef.current === "function") {
+            const effectiveSource =
+                locationSource ??
+                (manualLocalityMode && localityName.trim()
+                    ? "MANUAL_TEXT"
+                    : null);
 
-        onLocationChangeRef.current?.({
-            stateCode,
-            stateName: selectedState?.name ?? "",
-            districtCode,
-            districtName: selectedDistrict?.name ?? "",
-            settlementType:
-                locationType === "urban"
-                    ? "URBAN"
-                    : locationType === "rural"
-                        ? "RURAL"
+            onLocationChangeRef.current({
+                stateCode,
+                stateName: selectedState?.name ?? "",
+                districtCode,
+                districtName: selectedDistrict?.name ?? "",
+                settlementType:
+                    locationType === "urban"
+                        ? "URBAN"
+                        : locationType === "rural"
+                            ? "RURAL"
+                            : null,
+                subdistrictCode: subdistrictCode || null,
+                subdistrictName: selectedSubdistrict?.name ?? null,
+                localBodyCode: selectedBody?.villagecode ?? null,
+                localBodyName: selectedBody?.localbodynameenglish ?? null,
+                villageCode:
+                    locationType === "rural"
+                        ? selectedBody?.villagecode ?? null
                         : null,
-            subdistrictCode: subdistrictCode || null,
-            subdistrictName: selectedSubdistrict?.name ?? null,
-            localBodyCode: selectedBody?.villagecode ?? null,
-            localBodyName: selectedBody?.localbodynameenglish ?? null,
-            villageCode:
-                locationType === "rural"
-                    ? selectedBody?.villagecode ?? null
-                    : null,
-            pinCode: pinCode.trim() || null,
-            localityName: localityName.trim() || null,
-            streetAddress: streetAddress.trim() || null,
-            latitude:
-                parsedLat !== null && Number.isFinite(parsedLat)
-                    ? parsedLat
-                    : null,
-            longitude:
-                parsedLng !== null && Number.isFinite(parsedLng)
-                    ? parsedLng
-                    : null,
-            isManualLocality: manualLocalityMode,
-        });
+                pinCode: pinCode.trim() || null,
+                localityName: localityName.trim() || null,
+                areaName: localityName.trim() || null,
+                postOfficeName,
+                streetAddress: streetAddress.trim() || null,
+                landmark: landmark.trim() || null,
+                detectedAddress,
+                latitude: confirmedLat,
+                longitude: confirmedLng,
+                locationAccuracy,
+                locationSource: effectiveSource,
+                isManualLocality: manualLocalityMode,
+            });
+        }
     }, [
         states,
         districts,
@@ -403,9 +437,14 @@ export default function LocationSelector({
         locationType,
         pinCode,
         localityName,
+        postOfficeName,
         streetAddress,
-        latitudeInput,
-        longitudeInput,
+        landmark,
+        detectedAddress,
+        confirmedLat,
+        confirmedLng,
+        locationAccuracy,
+        locationSource,
         manualLocalityMode,
     ]);
 
@@ -591,6 +630,9 @@ export default function LocationSelector({
                                                             setLocalityName(
                                                                 match.officeName
                                                             );
+                                                            setPostOfficeName(
+                                                                match.officeName
+                                                            );
                                                             setPinCode(
                                                                 match.pincode
                                                             );
@@ -603,15 +645,14 @@ export default function LocationSelector({
                                                                 match.longitude !==
                                                                     null
                                                             ) {
-                                                                setLatitudeInput(
-                                                                    match.latitude.toFixed(
-                                                                        3
-                                                                    )
+                                                                setConfirmedLat(
+                                                                    match.latitude
                                                                 );
-                                                                setLongitudeInput(
-                                                                    match.longitude.toFixed(
-                                                                        3
-                                                                    )
+                                                                setConfirmedLng(
+                                                                    match.longitude
+                                                                );
+                                                                setLocationSource(
+                                                                    "SEARCH"
                                                                 );
                                                             }
                                                             setLocalityMatches(
@@ -679,16 +720,26 @@ export default function LocationSelector({
                                 </div>
                             )}
 
-                            <input
-                                type="text"
-                                value={streetAddress}
-                                onChange={(e) =>
-                                    setStreetAddress(e.target.value)
-                                }
-                                maxLength={200}
-                                placeholder="Street / Road / Landmark (optional, avoid private home address)"
-                                className="w-full rounded-lg border border-gray-300 bg-white p-3 text-sm"
-                            />
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <input
+                                    type="text"
+                                    value={streetAddress}
+                                    onChange={(e) =>
+                                        setStreetAddress(e.target.value)
+                                    }
+                                    maxLength={200}
+                                    placeholder="Street / Road (optional)"
+                                    className="rounded-lg border border-gray-300 bg-white p-3 text-sm"
+                                />
+                                <input
+                                    type="text"
+                                    value={landmark}
+                                    onChange={(e) => setLandmark(e.target.value)}
+                                    maxLength={200}
+                                    placeholder="Nearby Landmark (optional)"
+                                    className="rounded-lg border border-gray-300 bg-white p-3 text-sm"
+                                />
+                            </div>
                         </div>
                     )}
                 </div>
@@ -796,44 +847,46 @@ export default function LocationSelector({
             )}
 
             {(locationType === "urban" || locationType === "rural") && (
-                <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-3">
+                <div className="mt-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <p className="text-sm font-semibold text-gray-800">
-                                Approximate Map Location (optional)
-                            </p>
-                            <p className="text-xs text-gray-500">
-                                Rounded to ~100m to protect exact home addresses.
-                            </p>
-                        </div>
+                        <p className="text-sm font-semibold text-gray-800">
+                            Pin Exact Location on Map (optional)
+                        </p>
                         <button
                             type="button"
-                            disabled={geoBusy}
-                            onClick={handleUseCurrentLocation}
-                            className="rounded-lg border border-green-700 bg-white px-3 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-50 disabled:opacity-60"
+                            onClick={() => setShowMap((prev) => !prev)}
+                            className="rounded-lg border border-green-700 bg-white px-3 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-50"
                         >
-                            {geoBusy ? "Locating..." : "Use Current Location"}
+                            {showMap
+                                ? "Hide Map"
+                                : confirmedLat !== null
+                                  ? "Edit Map Pin"
+                                  : "Open Interactive Map"}
                         </button>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <input
-                            type="text"
-                            inputMode="decimal"
-                            value={latitudeInput}
-                            onChange={(e) => setLatitudeInput(e.target.value)}
-                            placeholder="Latitude (e.g., 21.146)"
-                            className="rounded-lg border border-gray-300 bg-white p-2.5 text-xs"
+                    {confirmedLat !== null && confirmedLng !== null && !showMap && (
+                        <p className="text-xs text-green-800">
+                            Map pin confirmed: {confirmedLat.toFixed(5)},{" "}
+                            {confirmedLng.toFixed(5)}
+                            {locationSource ? ` (${locationSource})` : ""}
+                        </p>
+                    )}
+
+                    {showMap && (
+                        <InteractiveLocationMap
+                            initialLat={confirmedLat}
+                            initialLng={confirmedLng}
+                            contextHint={[
+                                districts.find((d) => d.code === districtCode)
+                                    ?.name,
+                                states.find((s) => s.code === stateCode)?.name,
+                            ]
+                                .filter(Boolean)
+                                .join(", ")}
+                            onConfirmLocation={handleMapConfirmed}
                         />
-                        <input
-                            type="text"
-                            inputMode="decimal"
-                            value={longitudeInput}
-                            onChange={(e) => setLongitudeInput(e.target.value)}
-                            placeholder="Longitude (e.g., 79.088)"
-                            className="rounded-lg border border-gray-300 bg-white p-2.5 text-xs"
-                        />
-                    </div>
+                    )}
                 </div>
             )}
         </section>
