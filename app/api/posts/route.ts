@@ -252,7 +252,6 @@ export async function POST(request: Request) {
                 );
             }
             if (
-                !settlementType ||
                 !areaName ||
                 !pinCode ||
                 !streetAddress ||
@@ -262,7 +261,7 @@ export async function POST(request: Request) {
                     {
                         success: false,
                         message:
-                            "Exact location details (Urban/Rural, locality, 6-digit PIN code, street/road, and landmark) are compulsory.",
+                            "Exact location details (locality, 6-digit PIN code, street/road, and landmark) are compulsory.",
                     },
                     { status: 400 }
                 );

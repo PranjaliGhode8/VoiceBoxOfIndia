@@ -224,7 +224,6 @@ export default function SubmitPostForm() {
             return;
         }
         if (
-            !location.settlementType ||
             !location.areaName ||
             !location.pinCode ||
             !/^\d{6}$/.test(location.pinCode) ||
@@ -232,7 +231,7 @@ export default function SubmitPostForm() {
             !location.landmark
         ) {
             setError(
-                "All exact location fields (Urban/Rural, Locality/Area, 6-digit PIN code, Street/Road, and Landmark) are compulsory."
+                "All exact location fields (Locality/Area, 6-digit PIN code, Street/Road, and Landmark) are compulsory."
             );
             return;
         }
