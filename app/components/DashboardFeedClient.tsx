@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { PublicPostSummary } from "../lib/posts";
-import { RESOLUTION_STATUS_LABELS } from "../lib/constants";
+import {
+    POST_CATEGORIES,
+    RESOLUTION_STATUS_LABELS,
+} from "../lib/constants";
 
 type DashboardFeedClientProps = {
     initialPosts: PublicPostSummary[];
@@ -89,6 +92,16 @@ export default function DashboardFeedClient({
     const [supportedIds, setSupportedIds] = useState<Record<string, boolean>>({});
     const [votingId, setVotingId] = useState<string | null>(null);
     const [copiedId, setCopiedId] = useState<string | null>(null);
+
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [editTitle, setEditTitle] = useState<string>("");
+    const [editCategory, setEditCategory] = useState<string>("");
+    const [editDescription, setEditDescription] = useState<string>("");
+    const [savingEdit, setSavingEdit] = useState<boolean>(false);
+    const [editError, setEditError] = useState<string>("");
+
+    const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
 
     async function fetchFeed(
         nextCategory: string,
@@ -200,6 +213,81 @@ export default function DashboardFeedClient({
         }
     }
 
+    function startEdit(post: PublicPostSummary) {
+        setConfirmDeleteId(null);
+        setEditError("");
+        setEditingId(post.id);
+        setEditTitle(post.title);
+        setEditCategory(post.category);
+        setEditDescription(post.descriptionPreview);
+    }
+
+    async function handleSaveEdit(postId: string) {
+        setEditError("");
+        setSavingEdit(true);
+
+        try {
+            const res = await fetch(`/api/posts/${postId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title: editTitle.trim(),
+                    category: editCategory,
+                    description: editDescription.trim(),
+                }),
+            });
+            const json = await res.json();
+
+            if (!res.ok || !json.success) {
+                setEditError(json.message ?? "Unable to update post.");
+                return;
+            }
+
+            setPosts((prev) =>
+                prev.map((item) =>
+                    item.id === postId
+                        ? {
+                              ...item,
+                              title: json.data.title,
+                              category: json.data.category,
+                              descriptionPreview: json.data.description,
+                          }
+                        : item
+                )
+            );
+            setEditingId(null);
+        } catch {
+            setEditError("Network error while saving changes.");
+        } finally {
+            setSavingEdit(false);
+        }
+    }
+
+    async function handleDelete(postId: string) {
+        setDeletingId(postId);
+        setError("");
+
+        try {
+            const res = await fetch(`/api/posts/${postId}`, {
+                method: "DELETE",
+            });
+            const json = await res.json();
+
+            if (!res.ok || !json.success) {
+                setError(json.message ?? "Unable to delete post.");
+                return;
+            }
+
+            setPosts((prev) => prev.filter((item) => item.id !== postId));
+            setTotal((prev) => Math.max(0, prev - 1));
+            setConfirmDeleteId(null);
+        } catch {
+            setError("Network error while deleting post.");
+        } finally {
+            setDeletingId(null);
+        }
+    }
+
     return (
         <div className="space-y-5">
             {/* Filter Pills + Sort + Left-Corner Feed Count */}
@@ -298,39 +386,16 @@ export default function DashboardFeedClient({
                                 key={post.id}
                                 className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md"
                             >
-                                {/* Card Header: Avatar + Author + Date + Category + Status */}
+                                {/* Card Header: Date + Category + Status */}
                                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2.5 sm:px-5">
-                                    <div className="flex items-center gap-2.5">
-                                        <div
-                                            aria-hidden="true"
-                                            className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-500"
-                                        >
-                                            <svg
-                                                viewBox="0 0 24 24"
-                                                fill="currentColor"
-                                                className="h-5 w-5"
-                                            >
-                                                <path d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12Zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5Z" />
-                                            </svg>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm">
-                                            <span className="font-semibold text-gray-900">
-                                                A community member
-                                            </span>
-                                            <span className="text-gray-400">
-                                                &bull;
-                                            </span>
-                                            <time
-                                                dateTime={
-                                                    post.publishedAt ??
-                                                    post.createdAt
-                                                }
-                                                className="text-gray-500"
-                                            >
-                                                {displayDate}
-                                            </time>
-                                        </div>
-                                    </div>
+                                    <time
+                                        dateTime={
+                                            post.publishedAt ?? post.createdAt
+                                        }
+                                        className="text-xs font-medium text-gray-500 sm:text-sm"
+                                    >
+                                        {displayDate}
+                                    </time>
 
                                     <div className="flex flex-wrap items-center gap-2">
                                         <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-900">
@@ -378,86 +443,220 @@ export default function DashboardFeedClient({
                                     )}
                                 </div>
 
-                                {/* Action Bar: Support / Comments / Share */}
-                                <div className="flex items-center gap-5 px-4 pt-3 pb-2 text-xs font-medium text-gray-700 sm:px-5 sm:text-sm">
-                                    <button
-                                        type="button"
-                                        disabled={votingId === post.id}
-                                        onClick={() => handleSupport(post.id)}
-                                        className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors ${
-                                            isSupported
-                                                ? "font-semibold text-green-800 bg-green-50"
-                                                : "hover:bg-gray-100 text-gray-700"
-                                        }`}
-                                    >
-                                        <svg
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth={1.8}
-                                            className="h-4 w-4"
+                                {/* Action Bar: Support / Comments / Share + Edit / Delete */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-2 text-xs font-medium text-gray-700 sm:px-5 sm:text-sm">
+                                    <div className="flex items-center gap-4 sm:gap-5">
+                                        <button
+                                            type="button"
+                                            disabled={votingId === post.id}
+                                            onClick={() => handleSupport(post.id)}
+                                            className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors ${
+                                                isSupported
+                                                    ? "font-semibold text-green-800 bg-green-50"
+                                                    : "hover:bg-gray-100 text-gray-700"
+                                            }`}
                                         >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14ZM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"
-                                            />
-                                        </svg>
-                                        <span>Support {post.supportCount}</span>
-                                    </button>
+                                            <svg
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                strokeWidth={1.8}
+                                                className="h-4 w-4"
+                                            >
+                                                <path
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14ZM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"
+                                                />
+                                            </svg>
+                                            <span>Support {post.supportCount}</span>
+                                        </button>
 
-                                    <Link
-                                        href={`/posts/${post.id}#comments`}
-                                        className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-gray-700 hover:bg-gray-100"
-                                    >
-                                        <svg
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth={1.8}
-                                            className="h-4 w-4"
+                                        <Link
+                                            href={`/posts/${post.id}#comments`}
+                                            className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-gray-700 hover:bg-gray-100"
                                         >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z"
-                                            />
-                                        </svg>
-                                        <span>Comments {post.commentCount}</span>
-                                    </Link>
+                                            <svg
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                strokeWidth={1.8}
+                                                className="h-4 w-4"
+                                            >
+                                                <path
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z"
+                                                />
+                                            </svg>
+                                            <span>Comments {post.commentCount}</span>
+                                        </Link>
 
-                                    <button
-                                        type="button"
-                                        onClick={() => handleShare(post)}
-                                        className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-gray-700 hover:bg-gray-100"
-                                    >
-                                        <svg
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth={1.8}
-                                            className="h-4 w-4"
+                                        <button
+                                            type="button"
+                                            onClick={() => handleShare(post)}
+                                            className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-gray-700 hover:bg-gray-100"
                                         >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"
-                                            />
-                                        </svg>
-                                        <span>
-                                            {copiedId === post.id
-                                                ? "Copied!"
-                                                : "Share"}
-                                        </span>
-                                    </button>
+                                            <svg
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                strokeWidth={1.8}
+                                                className="h-4 w-4"
+                                            >
+                                                <path
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"
+                                                />
+                                            </svg>
+                                            <span>
+                                                {copiedId === post.id
+                                                    ? "Copied!"
+                                                    : "Share"}
+                                            </span>
+                                        </button>
+                                    </div>
+
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => startEdit(post)}
+                                            className="rounded-md border border-gray-200 px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-100"
+                                        >
+                                            Edit
+                                        </button>
+                                        {confirmDeleteId === post.id ? (
+                                            <div className="flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    disabled={
+                                                        deletingId === post.id
+                                                    }
+                                                    onClick={() =>
+                                                        handleDelete(post.id)
+                                                    }
+                                                    className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                                                >
+                                                    {deletingId === post.id
+                                                        ? "Deleting..."
+                                                        : "Confirm"}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setConfirmDeleteId(null)
+                                                    }
+                                                    className="rounded-md border border-gray-200 px-2 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-100"
+                                                >
+                                                    Cancel
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setEditingId(null);
+                                                    setConfirmDeleteId(post.id);
+                                                }}
+                                                className="rounded-md border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+                                            >
+                                                Delete
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
 
-                                {/* Description / Comment below the image */}
-                                <div className="px-4 pb-3 sm:px-5">
-                                    <p className="text-sm leading-relaxed text-gray-700">
-                                        {post.descriptionPreview}
-                                    </p>
-                                </div>
+                                {/* Inline Edit Form or Description */}
+                                {editingId === post.id ? (
+                                    <div className="mx-4 mb-3 space-y-3 rounded-xl border border-green-200 bg-green-50/40 p-3.5 sm:mx-5">
+                                        {editError && (
+                                            <p className="text-xs font-medium text-red-700">
+                                                {editError}
+                                            </p>
+                                        )}
+                                        <div>
+                                            <label className="mb-1 block text-xs font-semibold text-gray-700">
+                                                Title
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={editTitle}
+                                                onChange={(e) =>
+                                                    setEditTitle(e.target.value)
+                                                }
+                                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="mb-1 block text-xs font-semibold text-gray-700">
+                                                Category
+                                            </label>
+                                            <select
+                                                value={editCategory}
+                                                onChange={(e) =>
+                                                    setEditCategory(
+                                                        e.target.value
+                                                    )
+                                                }
+                                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm"
+                                            >
+                                                {POST_CATEGORIES.map((cat) => (
+                                                    <option
+                                                        key={cat}
+                                                        value={cat}
+                                                    >
+                                                        {cat}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="mb-1 block text-xs font-semibold text-gray-700">
+                                                Description
+                                            </label>
+                                            <textarea
+                                                rows={3}
+                                                value={editDescription}
+                                                onChange={(e) =>
+                                                    setEditDescription(
+                                                        e.target.value
+                                                    )
+                                                }
+                                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm"
+                                            />
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                disabled={savingEdit}
+                                                onClick={() =>
+                                                    handleSaveEdit(post.id)
+                                                }
+                                                className="rounded-lg bg-green-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-green-900 disabled:opacity-60"
+                                            >
+                                                {savingEdit
+                                                    ? "Saving..."
+                                                    : "Save Changes"}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setEditingId(null)
+                                                }
+                                                className="rounded-lg border border-gray-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                                            >
+                                                Cancel
+                                            </button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="px-4 pb-3 sm:px-5">
+                                        <p className="text-sm leading-relaxed text-gray-700">
+                                            {post.descriptionPreview}
+                                        </p>
+                                    </div>
+                                )}
 
                                 {/* Exact Location + Clickable Google Maps Link */}
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 bg-gray-50/60 px-4 py-3 text-xs sm:px-5 sm:text-sm">

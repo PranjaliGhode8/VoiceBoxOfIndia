@@ -220,19 +220,21 @@ export default function SubmitPostForm() {
             return;
         }
         if (!location.stateCode || !location.districtCode) {
-            setError("Please select both a State/UT and a District.");
+            setError(
+                "Please search and select an exact address (or select your State/UT and District)."
+            );
             return;
         }
         if (
-            !location.areaName ||
-            !location.pinCode ||
-            !/^\d{6}$/.test(location.pinCode) ||
-            !location.streetAddress ||
-            !location.landmark
+            !location.streetAddress &&
+            !location.detectedAddress &&
+            !location.areaName
         ) {
-            setError(
-                "All exact location fields (Locality/Area, 6-digit PIN code, Street/Road, and Landmark) are compulsory."
-            );
+            setError("Please search and select the exact address for this issue.");
+            return;
+        }
+        if (location.pinCode && !/^\d{6}$/.test(location.pinCode)) {
+            setError("PIN code must be a valid 6-digit Indian PIN code.");
             return;
         }
         if (!confirmed) {

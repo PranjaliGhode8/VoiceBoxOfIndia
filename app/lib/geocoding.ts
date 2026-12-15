@@ -14,6 +14,8 @@ export type ReverseGeocodeResult = {
     pinCode: string | null;
     postOfficeName: string | null;
     landmark: string | null;
+    district: string | null;
+    state: string | null;
 };
 
 type CacheEntry<T> = {
@@ -180,6 +182,16 @@ export async function reverseGeocodeCoords(
         landmark:
             typeof raw.name === "string" && raw.name.trim().length > 0
                 ? raw.name.trim().slice(0, 200)
+                : null,
+        district:
+            typeof raw.address?.state_district === "string"
+                ? raw.address.state_district
+                : typeof raw.address?.county === "string"
+                  ? raw.address.county
+                  : null,
+        state:
+            typeof raw.address?.state === "string"
+                ? raw.address.state
                 : null,
     };
 

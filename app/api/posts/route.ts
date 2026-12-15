@@ -252,17 +252,12 @@ export async function POST(request: Request) {
                     { status: 400 }
                 );
             }
-            if (
-                !areaName ||
-                !pinCode ||
-                !streetAddress ||
-                !landmark
-            ) {
+            if (!streetAddress && !detectedAddress && !areaName) {
                 return NextResponse.json(
                     {
                         success: false,
                         message:
-                            "Exact location details (locality, 6-digit PIN code, street/road, and landmark) are compulsory.",
+                            "Exact address is compulsory to raise a complaint or public concern.",
                     },
                     { status: 400 }
                 );
