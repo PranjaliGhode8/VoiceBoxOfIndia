@@ -1,0 +1,224 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// What kind of contribution is this?
+enum PostType {
+  COMPLAINT
+  SUGGESTION
+  APPRECIATION
+  PUBLIC_CONCERN
+}
+
+// Who can see the post?
+enum ModerationStatus {
+  PENDING_REVIEW
+  PUBLISHED
+  REJECTED
+  HIDDEN
+}
+
+// What is happening with the reported issue?
+enum ResolutionStatus {
+  NOT_ASSESSED
+  OPEN
+  IN_PROGRESS
+  REFERRED
+  RESOLVED
+  CLOSED
+}
+
+// Geographic classification
+enum SettlementType {
+  URBAN
+  RURAL
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+}
+
+enum UrgencyLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum RecommendedModerationAction {
+  APPROVE
+  REVIEW
+  REJECT
+  HIDE
+}
+
+model Post {
+  id          String   @id @default(cuid())
+
+  // Post information
+  type        PostType
+  title       String   @db.VarChar(120)
+  description String   @db.Text
+  category    String   @db.VarChar(100)
+
+  // Geographic information
+  stateCode       String
+  stateName       String
+  districtCode    String
+  districtName    String
+
+  settlementType  SettlementType?
+  subdistrictCode String?
+  subdistrictName String?
+
+  localBodyCode   String?
+  localBodyName   String?
+  villageCode     String?
+  pinCode         String?         @db.VarChar(6)
+  localityName    String?         @db.VarChar(150)
+  streetAddress   String?         @db.VarChar(200)
+  isManualLocality Boolean        @default(false)
+
+  // Review and resolution
+  moderationStatus ModerationStatus @default(PENDING_REVIEW)
+  resolutionStatus ResolutionStatus @default(NOT_ASSESSED)
+
+  // Timestamps
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  publishedAt DateTime?
+
+  moderationLogs ModerationLog[]
+  votes          Vote[]
+  comments       Comment[]
+  reports        Report[]
+  aiAnalysis     AIAnalysis?
+  translations   Translation[]
+
+  @@index([stateCode, districtCode])
+  @@index([pinCode])
+  @@index([category])
+  @@index([type])
+  @@index([moderationStatus])
+  @@index([createdAt])
+}
+
+model ModerationLog {
+  id                 String            @id @default(cuid())
+  postId             String
+  post               Post              @relation(fields: [postId], references: [id], onDelete: Cascade)
+  action             String            @db.VarChar(60)
+  previousStatus     ModerationStatus?
+  newStatus          ModerationStatus?
+  previousResolution ResolutionStatus?
+  newResolution      ResolutionStatus?
+  reason             String?           @db.VarChar(500)
+  actor              String            @db.VarChar(100)
+  createdAt          DateTime          @default(now())
+
+  @@index([postId])
+  @@index([createdAt])
+}
+
+model Vote {
+  id         String   @id @default(cuid())
+  postId     String
+  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  voterToken String   @db.VarChar(128)
+  createdAt  DateTime @default(now())
+
+  @@unique([postId, voterToken])
+  @@index([postId])
+}
+
+model Comment {
+  id               String           @id @default(cuid())
+  postId           String
+  post             Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorName       String           @default("Citizen") @db.VarChar(60)
+  content          String           @db.Text
+  moderationStatus ModerationStatus @default(PUBLISHED)
+  createdAt        DateTime         @default(now())
+
+  @@index([postId, moderationStatus, createdAt])
+}
+
+model Report {
+  id            String       @id @default(cuid())
+  postId        String
+  post          Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reason        String       @db.VarChar(100)
+  details       String?      @db.VarChar(500)
+  reporterToken String       @db.VarChar(128)
+  status        ReportStatus @default(OPEN)
+  createdAt     DateTime     @default(now())
+
+  @@unique([postId, reporterToken])
+  @@index([postId, status])
+}
+
+model AIAnalysis {
+  id                 String                      @id @default(cuid())
+  postId             String                      @unique
+  post               Post                        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  model              String                      @db.VarChar(100)
+  suggestedType      PostType
+  suggestedCategory  String                      @db.VarChar(100)
+  keywords           String[]
+  geographicMentions String[]
+  urgency            UrgencyLevel
+  riskFlags          String[]
+  recommendedAction  RecommendedModerationAction
+  rationale          String                      @db.Text
+  latencyMs          Int
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+
+  @@index([recommendedAction])
+  @@index([urgency])
+}
+
+model Translation {
+  id              String   @id @default(cuid())
+  postId          String
+  post            Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  targetLanguage  String   @db.VarChar(20)
+  detectedSource  String   @db.VarChar(40)
+  translatedTitle String   @db.VarChar(200)
+  translatedBody  String   @db.Text
+  model           String   @db.VarChar(100)
+  createdAt       DateTime @default(now())
+
+  @@unique([postId, targetLanguage])
+  @@index([postId])
+}
+
+model PincodeLocality {
+  id             String   @id @default(cuid())
+  pincode        String   @db.VarChar(6)
+  officeName     String   @db.VarChar(150)
+  officeType     String?  @db.VarChar(20)
+  deliveryStatus String?  @db.VarChar(30)
+  divisionName   String?  @db.VarChar(100)
+  regionName     String?  @db.VarChar(100)
+  circleName     String?  @db.VarChar(100)
+  taluka         String?  @db.VarChar(100)
+  districtName   String   @db.VarChar(100)
+  stateName      String   @db.VarChar(100)
+  latitude       Float?
+  longitude      Float?
+  source         String   @default("India Post OGD") @db.VarChar(80)
+  createdAt      DateTime @default(now())
+
+  @@unique([pincode, officeName, districtName])
+  @@index([pincode])
+  @@index([officeName])
+  @@index([stateName, districtName])
+}

@@ -1,0 +1,301 @@
+import { NextResponse } from "next/server";
+import { prisma } from "../../lib/prisma";
+import { getPublishedPosts } from "../../lib/posts";
+import { checkRateLimit, getClientKey } from "../../lib/rate-limit";
+import {
+    DESCRIPTION_MAX_LENGTH,
+    DESCRIPTION_MIN_LENGTH,
+    POST_CATEGORIES,
+    POST_TYPES,
+    SETTLEMENT_TYPES,
+    TITLE_MAX_LENGTH,
+    TITLE_MIN_LENGTH,
+    type SettlementTypeValue,
+} from "../../lib/constants";
+import { validateAndNormalizeLocation } from "../../lib/locations";
+import type {
+    PostType,
+    SettlementType,
+} from "../../generated/prisma/client";
+
+const allowedTypes = new Set<string>(POST_TYPES.map((t) => t.value));
+const allowedCategories = new Set<string>(POST_CATEGORIES);
+const allowedSettlementTypes = new Set<string>(SETTLEMENT_TYPES);
+
+function cleanString(value: unknown): string | null {
+    if (typeof value !== "string") return null;
+
+    const cleaned = value.trim();
+    return cleaned.length > 0 ? cleaned : null;
+}
+
+export async function GET(request: Request) {
+    try {
+        const { searchParams } = new URL(request.url);
+        const page = Number(searchParams.get("page") ?? "1");
+        const limit = Number(searchParams.get("limit") ?? "12");
+
+        const result = await getPublishedPosts({
+            page: Number.isFinite(page) ? page : 1,
+            limit: Number.isFinite(limit) ? limit : 12,
+            q: searchParams.get("q"),
+            type: searchParams.get("type"),
+            category: searchParams.get("category"),
+            stateCode: searchParams.get("stateCode"),
+            districtCode: searchParams.get("districtCode"),
+            settlementType: searchParams.get("settlementType"),
+        });
+
+        return NextResponse.json({
+            success: true,
+            data: result.items,
+            pagination: result.pagination,
+        });
+    } catch (error) {
+        if (
+            error instanceof Error &&
+            "digest" in error &&
+            error.digest === "NEXT_PRERENDER_INTERRUPTED"
+        ) {
+            throw error;
+        }
+
+        console.error("GET /api/posts error:", error);
+
+        return NextResponse.json(
+            {
+                success: false,
+                message: "Unable to load posts. Please try again.",
+            },
+            { status: 500 }
+        );
+    }
+}
+
+export async function POST(request: Request) {
+    const rateLimit = checkRateLimit(
+        getClientKey(request, "create-post"),
+        10,
+        60_000
+    );
+    if (!rateLimit.allowed) {
+        return NextResponse.json(
+            {
+                success: false,
+                message:
+                    "Too many submissions in a short time. Please try again shortly.",
+            },
+            { status: 429 }
+        );
+    }
+
+    try {
+        let body: unknown;
+        try {
+            body = await request.json();
+        } catch {
+            return NextResponse.json(
+                { success: false, message: "Invalid JSON request body." },
+                { status: 400 }
+            );
+        }
+
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return NextResponse.json(
+                { success: false, message: "Invalid request body." },
+                { status: 400 }
+            );
+        }
+
+        const payload = body as Record<string, unknown>;
+
+        const type = cleanString(payload.type);
+        const title = cleanString(payload.title);
+        const description = cleanString(payload.description);
+        const category = cleanString(payload.category);
+
+        const stateCode = cleanString(payload.stateCode);
+        const districtCode = cleanString(payload.districtCode);
+
+        if (!type || !title || !description || !category) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message:
+                        "Please provide post type, title, description, and category.",
+                },
+                { status: 400 }
+            );
+        }
+
+        if (!stateCode || !districtCode) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message: "Please select both a state/UT and a district.",
+                },
+                { status: 400 }
+            );
+        }
+
+        if (!allowedTypes.has(type)) {
+            return NextResponse.json(
+                { success: false, message: "Invalid post type." },
+                { status: 400 }
+            );
+        }
+
+        if (!allowedCategories.has(category)) {
+            return NextResponse.json(
+                { success: false, message: "Invalid category selection." },
+                { status: 400 }
+            );
+        }
+
+        if (
+            title.length < TITLE_MIN_LENGTH ||
+            title.length > TITLE_MAX_LENGTH
+        ) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message: `Title must be between ${TITLE_MIN_LENGTH} and ${TITLE_MAX_LENGTH} characters.`,
+                },
+                { status: 400 }
+            );
+        }
+
+        if (
+            description.length < DESCRIPTION_MIN_LENGTH ||
+            description.length > DESCRIPTION_MAX_LENGTH
+        ) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message: `Description must be between ${DESCRIPTION_MIN_LENGTH} and ${DESCRIPTION_MAX_LENGTH} characters.`,
+                },
+                { status: 400 }
+            );
+        }
+
+        const settlementType = cleanString(payload.settlementType);
+        if (settlementType && !allowedSettlementTypes.has(settlementType)) {
+            return NextResponse.json(
+                { success: false, message: "Invalid settlement type." },
+                { status: 400 }
+            );
+        }
+
+        const subdistrictCode = cleanString(payload.subdistrictCode);
+        const localBodyCode = cleanString(payload.localBodyCode);
+        const villageCode = cleanString(payload.villageCode);
+        const pinCode = cleanString(payload.pinCode);
+        const localityName = cleanString(payload.localityName);
+        const streetAddress = cleanString(payload.streetAddress);
+        const isManualLocality = payload.isManualLocality === true;
+
+        if (pinCode && !/^\d{6}$/.test(pinCode)) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message: "PIN code must be a valid 6-digit Indian PIN code.",
+                },
+                { status: 400 }
+            );
+        }
+
+        if (localityName && localityName.length > 150) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message: "Locality name must be 150 characters or fewer.",
+                },
+                { status: 400 }
+            );
+        }
+
+        if (streetAddress && streetAddress.length > 200) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message: "Street or road must be 200 characters or fewer.",
+                },
+                { status: 400 }
+            );
+        }
+
+        const locationResult = await validateAndNormalizeLocation({
+            stateCode,
+            districtCode,
+            settlementType: settlementType
+                ? (settlementType as SettlementTypeValue)
+                : null,
+            subdistrictCode,
+            localBodyCode,
+            villageCode,
+        });
+
+        if (!locationResult.ok) {
+            return NextResponse.json(
+                { success: false, message: locationResult.message },
+                { status: 400 }
+            );
+        }
+
+        const loc = locationResult.data;
+
+        const post = await prisma.post.create({
+            data: {
+                type: type as PostType,
+                title,
+                description,
+                category,
+                stateCode: loc.stateCode,
+                stateName: loc.stateName,
+                districtCode: loc.districtCode,
+                districtName: loc.districtName,
+                settlementType: loc.settlementType
+                    ? (loc.settlementType as SettlementType)
+                    : null,
+                subdistrictCode: loc.subdistrictCode,
+                subdistrictName: loc.subdistrictName,
+                localBodyCode: loc.localBodyCode,
+                localBodyName: loc.localBodyName,
+                villageCode: loc.villageCode,
+                pinCode,
+                localityName,
+                streetAddress,
+                isManualLocality,
+            },
+        });
+
+        return NextResponse.json(
+            {
+                success: true,
+                message: "Your post has been submitted successfully.",
+                data: {
+                    id: post.id,
+                    type: post.type,
+                    title: post.title,
+                    category: post.category,
+                    stateName: post.stateName,
+                    districtName: post.districtName,
+                    localBodyName: post.localBodyName,
+                    moderationStatus: post.moderationStatus,
+                    createdAt: post.createdAt,
+                },
+            },
+            { status: 201 }
+        );
+    } catch (error) {
+        console.error("POST /api/posts error:", error);
+
+        return NextResponse.json(
+            {
+                success: false,
+                message: "Unable to submit your post. Please try again.",
+            },
+            { status: 500 }
+        );
+    }
+}
