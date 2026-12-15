@@ -62,6 +62,7 @@ export type PostFeedFilters = {
     stateCode?: string | null;
     districtCode?: string | null;
     settlementType?: string | null;
+    sort?: string | null;
 };
 
 function buildPreview(text: string, maxLength = 180): string {
@@ -111,11 +112,20 @@ export async function getPublishedPosts(filters: PostFeedFilters) {
         where.settlementType = filters.settlementType as SettlementTypeValue;
     }
 
+    const orderBy: Prisma.PostOrderByWithRelationInput[] =
+        filters.sort === "supported"
+            ? [
+                  { votes: { _count: "desc" } },
+                  { publishedAt: "desc" },
+                  { createdAt: "desc" },
+              ]
+            : [{ publishedAt: "desc" }, { createdAt: "desc" }];
+
     const [total, posts] = await Promise.all([
         prisma.post.count({ where }),
         prisma.post.findMany({
             where,
-            orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+            orderBy,
             skip,
             take: limit,
             select: {

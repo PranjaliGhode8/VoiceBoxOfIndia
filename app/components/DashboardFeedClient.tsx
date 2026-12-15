@@ -1,0 +1,524 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import type { PublicPostSummary } from "../lib/posts";
+import { RESOLUTION_STATUS_LABELS } from "../lib/constants";
+
+type DashboardFeedClientProps = {
+    initialPosts: PublicPostSummary[];
+    initialTotal: number;
+};
+
+const CATEGORY_PILLS = [
+    { label: "All posts", value: "" },
+    { label: "Roads", value: "Roads and Infrastructure" },
+    { label: "Waste", value: "Sanitation and Waste" },
+    { label: "Water", value: "Water Supply" },
+    { label: "Electricity", value: "Electricity" },
+    { label: "Transport", value: "Public Transport" },
+    { label: "Healthcare", value: "Healthcare" },
+    { label: "Education", value: "Education" },
+    { label: "Environment", value: "Environment" },
+    { label: "Public Safety", value: "Public Safety" },
+    { label: "Other", value: "Other" },
+] as const;
+
+function formatDate(iso: string): string {
+    return new Date(iso).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+    });
+}
+
+function buildLocationText(post: PublicPostSummary): string {
+    const area = post.areaName ?? post.localityName;
+    const parts = [
+        area,
+        post.streetAddress && post.streetAddress !== area
+            ? post.streetAddress
+            : null,
+        post.districtName,
+        post.stateName,
+        post.pinCode ? `PIN ${post.pinCode}` : null,
+    ].filter(Boolean);
+
+    return parts.join(", ");
+}
+
+function buildGoogleMapsUrl(post: PublicPostSummary, locationText: string): string {
+    if (post.latitude !== null && post.longitude !== null) {
+        return `https://www.google.com/maps/search/?api=1&query=${post.latitude},${post.longitude}`;
+    }
+    const query = [
+        post.landmark,
+        post.streetAddress,
+        post.areaName ?? post.localityName,
+        post.districtName,
+        post.stateName,
+        post.pinCode,
+        "India",
+    ]
+        .filter(Boolean)
+        .join(", ");
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        query || locationText
+    )}`;
+}
+
+function getDisplayStatus(resolutionStatus: string): string {
+    if (resolutionStatus === "NOT_ASSESSED") {
+        return "Reported";
+    }
+    return RESOLUTION_STATUS_LABELS[resolutionStatus] ?? resolutionStatus;
+}
+
+export default function DashboardFeedClient({
+    initialPosts,
+    initialTotal,
+}: DashboardFeedClientProps) {
+    const [posts, setPosts] = useState<PublicPostSummary[]>(initialPosts);
+    const [total, setTotal] = useState<number>(initialTotal);
+    const [selectedCategory, setSelectedCategory] = useState<string>("");
+    const [sort, setSort] = useState<"newest" | "supported">("newest");
+    const [loading, setLoading] = useState<boolean>(false);
+    const [loadingMore, setLoadingMore] = useState<boolean>(false);
+    const [page, setPage] = useState<number>(1);
+    const [error, setError] = useState<string>("");
+    const [supportedIds, setSupportedIds] = useState<Record<string, boolean>>({});
+    const [votingId, setVotingId] = useState<string | null>(null);
+    const [copiedId, setCopiedId] = useState<string | null>(null);
+
+    async function fetchFeed(
+        nextCategory: string,
+        nextSort: "newest" | "supported",
+        nextPage: number,
+        append: boolean
+    ) {
+        if (append) {
+            setLoadingMore(true);
+        } else {
+            setLoading(true);
+        }
+        setError("");
+
+        try {
+            const params = new URLSearchParams();
+            params.set("page", String(nextPage));
+            params.set("limit", "20");
+            params.set("sort", nextSort);
+            if (nextCategory) {
+                params.set("category", nextCategory);
+            }
+
+            const res = await fetch(`/api/posts?${params.toString()}`);
+            const json = await res.json();
+
+            if (!res.ok || !json.success) {
+                throw new Error(json.message ?? "Unable to load community feed.");
+            }
+
+            const fetched: PublicPostSummary[] = json.data ?? [];
+            setPosts((prev) => (append ? [...prev, ...fetched] : fetched));
+            setTotal(json.pagination?.total ?? fetched.length);
+            setPage(nextPage);
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : "Unable to load community feed."
+            );
+        } finally {
+            setLoading(false);
+            setLoadingMore(false);
+        }
+    }
+
+    function handleCategoryChange(categoryValue: string) {
+        setSelectedCategory(categoryValue);
+        void fetchFeed(categoryValue, sort, 1, false);
+    }
+
+    function handleSortChange(nextSort: "newest" | "supported") {
+        setSort(nextSort);
+        void fetchFeed(selectedCategory, nextSort, 1, false);
+    }
+
+    async function handleSupport(postId: string) {
+        if (votingId) return;
+        setVotingId(postId);
+
+        try {
+            const res = await fetch(`/api/posts/${postId}/vote`, {
+                method: "POST",
+            });
+            const json = await res.json();
+
+            if (res.ok && json.success && json.data) {
+                const { supported, supportCount } = json.data as {
+                    supported: boolean;
+                    supportCount: number;
+                };
+                setSupportedIds((prev) => ({ ...prev, [postId]: supported }));
+                setPosts((prev) =>
+                    prev.map((item) =>
+                        item.id === postId ? { ...item, supportCount } : item
+                    )
+                );
+            }
+        } catch {
+            // Keep UI responsive on transient network failure
+        } finally {
+            setVotingId(null);
+        }
+    }
+
+    async function handleShare(post: PublicPostSummary) {
+        const shareUrl = `${window.location.origin}/posts/${post.id}`;
+        try {
+            if (navigator.share) {
+                await navigator.share({
+                    title: post.title,
+                    text: post.descriptionPreview,
+                    url: shareUrl,
+                });
+                return;
+            }
+        } catch {
+            // Fall back to clipboard copy if user cancels or share fails
+        }
+
+        try {
+            await navigator.clipboard.writeText(shareUrl);
+            setCopiedId(post.id);
+            setTimeout(() => {
+                setCopiedId((current) => (current === post.id ? null : current));
+            }, 2000);
+        } catch {
+            // Ignore clipboard errors in restricted contexts
+        }
+    }
+
+    return (
+        <div className="space-y-5">
+            {/* Filter Pills + Sort + Left-Corner Feed Count */}
+            <div className="space-y-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {CATEGORY_PILLS.map((pill) => {
+                            const active = selectedCategory === pill.value;
+                            return (
+                                <button
+                                    key={pill.label}
+                                    type="button"
+                                    onClick={() => handleCategoryChange(pill.value)}
+                                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                                        active
+                                            ? "bg-green-900 text-white shadow-xs"
+                                            : "bg-green-100/80 text-green-900 hover:bg-green-200/80"
+                                    }`}
+                                >
+                                    {pill.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="shrink-0 self-end sm:self-auto">
+                        <label htmlFor="feed-sort" className="sr-only">
+                            Sort posts
+                        </label>
+                        <select
+                            id="feed-sort"
+                            value={sort}
+                            onChange={(e) =>
+                                handleSortChange(
+                                    e.target.value as "newest" | "supported"
+                                )
+                            }
+                            className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-800 shadow-xs focus:border-green-700 focus:outline-none"
+                        >
+                            <option value="newest">Newest</option>
+                            <option value="supported">Most Supported</option>
+                        </select>
+                    </div>
+                </div>
+
+                {/* Left-corner Feed Count */}
+                <div className="flex items-center justify-start">
+                    <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3.5 py-1 text-xs font-semibold text-gray-700 shadow-xs">
+                        <span className="h-2 w-2 rounded-full bg-green-700" />
+                        Feed Count: {total}
+                    </span>
+                </div>
+            </div>
+
+            {error && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {error}
+                </div>
+            )}
+
+            {loading ? (
+                <div className="space-y-5">
+                    <div className="h-96 animate-pulse rounded-2xl bg-white" />
+                    <div className="h-96 animate-pulse rounded-2xl bg-white" />
+                </div>
+            ) : posts.length === 0 ? (
+                <section className="rounded-2xl border border-gray-200 bg-white p-10 text-center shadow-sm space-y-3">
+                    <h2 className="text-lg font-semibold text-gray-900">
+                        No posts in this feed yet
+                    </h2>
+                    <p className="text-sm text-gray-500">
+                        Raise an issue with a photo and exact location to share it
+                        with your community.
+                    </p>
+                    <div className="pt-2">
+                        <Link
+                            href="/submit"
+                            className="inline-block rounded-lg bg-green-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-900"
+                        >
+                            Raise an Issue
+                        </Link>
+                    </div>
+                </section>
+            ) : (
+                <div className="space-y-6">
+                    {posts.map((post) => {
+                        const locationText = buildLocationText(post);
+                        const mapsUrl = buildGoogleMapsUrl(post, locationText);
+                        const isSupported = Boolean(supportedIds[post.id]);
+                        const displayDate = formatDate(
+                            post.publishedAt ?? post.createdAt
+                        );
+
+                        return (
+                            <article
+                                key={post.id}
+                                className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md"
+                            >
+                                {/* Card Header: Avatar + Author + Date + Category + Status */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2.5 sm:px-5">
+                                    <div className="flex items-center gap-2.5">
+                                        <div
+                                            aria-hidden="true"
+                                            className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-500"
+                                        >
+                                            <svg
+                                                viewBox="0 0 24 24"
+                                                fill="currentColor"
+                                                className="h-5 w-5"
+                                            >
+                                                <path d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12Zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5Z" />
+                                            </svg>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm">
+                                            <span className="font-semibold text-gray-900">
+                                                A community member
+                                            </span>
+                                            <span className="text-gray-400">
+                                                &bull;
+                                            </span>
+                                            <time
+                                                dateTime={
+                                                    post.publishedAt ??
+                                                    post.createdAt
+                                                }
+                                                className="text-gray-500"
+                                            >
+                                                {displayDate}
+                                            </time>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-900">
+                                            {post.category}
+                                        </span>
+                                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-900">
+                                            <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                                            {getDisplayStatus(
+                                                post.resolutionStatus
+                                            )}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                {/* Title */}
+                                <div className="px-4 pb-3 sm:px-5">
+                                    <h2 className="text-lg font-bold leading-snug text-gray-900">
+                                        <Link
+                                            href={`/posts/${post.id}`}
+                                            className="hover:text-green-800"
+                                        >
+                                            {post.title}
+                                        </Link>
+                                    </h2>
+                                </div>
+
+                                {/* Image */}
+                                <div className="px-4 sm:px-5">
+                                    {post.imageUrl ? (
+                                        <Link
+                                            href={`/posts/${post.id}`}
+                                            className="block overflow-hidden rounded-xl bg-gray-100"
+                                        >
+                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                            <img
+                                                src={post.imageUrl}
+                                                alt={post.title}
+                                                className="max-h-[440px] w-full object-cover transition-transform duration-300 hover:scale-[1.01]"
+                                            />
+                                        </Link>
+                                    ) : (
+                                        <div className="flex h-44 items-center justify-center rounded-xl bg-gray-100 text-xs text-gray-400">
+                                            No photo attached
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Action Bar: Support / Comments / Share */}
+                                <div className="flex items-center gap-5 px-4 pt-3 pb-2 text-xs font-medium text-gray-700 sm:px-5 sm:text-sm">
+                                    <button
+                                        type="button"
+                                        disabled={votingId === post.id}
+                                        onClick={() => handleSupport(post.id)}
+                                        className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors ${
+                                            isSupported
+                                                ? "font-semibold text-green-800 bg-green-50"
+                                                : "hover:bg-gray-100 text-gray-700"
+                                        }`}
+                                    >
+                                        <svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth={1.8}
+                                            className="h-4 w-4"
+                                        >
+                                            <path
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14ZM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"
+                                            />
+                                        </svg>
+                                        <span>Support {post.supportCount}</span>
+                                    </button>
+
+                                    <Link
+                                        href={`/posts/${post.id}#comments`}
+                                        className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-gray-700 hover:bg-gray-100"
+                                    >
+                                        <svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth={1.8}
+                                            className="h-4 w-4"
+                                        >
+                                            <path
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z"
+                                            />
+                                        </svg>
+                                        <span>Comments {post.commentCount}</span>
+                                    </Link>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => handleShare(post)}
+                                        className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-gray-700 hover:bg-gray-100"
+                                    >
+                                        <svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth={1.8}
+                                            className="h-4 w-4"
+                                        >
+                                            <path
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"
+                                            />
+                                        </svg>
+                                        <span>
+                                            {copiedId === post.id
+                                                ? "Copied!"
+                                                : "Share"}
+                                        </span>
+                                    </button>
+                                </div>
+
+                                {/* Description / Comment below the image */}
+                                <div className="px-4 pb-3 sm:px-5">
+                                    <p className="text-sm leading-relaxed text-gray-700">
+                                        {post.descriptionPreview}
+                                    </p>
+                                </div>
+
+                                {/* Exact Location + Clickable Google Maps Link */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 bg-gray-50/60 px-4 py-3 text-xs sm:px-5 sm:text-sm">
+                                    <div className="flex items-start gap-1.5 text-gray-700">
+                                        <svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth={2}
+                                            className="mt-0.5 h-4 w-4 shrink-0 text-green-800"
+                                        >
+                                            <path
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z"
+                                            />
+                                            <circle cx="12" cy="11" r="2.2" />
+                                        </svg>
+                                        <span className="font-medium text-gray-800">
+                                            {locationText}
+                                            {post.landmark
+                                                ? ` (Near ${post.landmark})`
+                                                : ""}
+                                        </span>
+                                    </div>
+
+                                    <a
+                                        href={mapsUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex shrink-0 items-center gap-1 font-semibold text-green-800 hover:underline"
+                                    >
+                                        View on map
+                                        <span aria-hidden="true">&#8599;</span>
+                                    </a>
+                                </div>
+                            </article>
+                        );
+                    })}
+
+                    {posts.length < total && (
+                        <div className="flex justify-center pt-2">
+                            <button
+                                type="button"
+                                disabled={loadingMore}
+                                onClick={() =>
+                                    fetchFeed(
+                                        selectedCategory,
+                                        sort,
+                                        page + 1,
+                                        true
+                                    )
+                                }
+                                className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-800 shadow-xs hover:bg-gray-50 disabled:opacity-60"
+                            >
+                                {loadingMore ? "Loading..." : "Load more posts"}
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}

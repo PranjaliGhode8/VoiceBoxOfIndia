@@ -51,6 +51,7 @@ export async function GET(request: Request) {
             stateCode: searchParams.get("stateCode"),
             districtCode: searchParams.get("districtCode"),
             settlementType: searchParams.get("settlementType"),
+            sort: searchParams.get("sort"),
         });
 
         return NextResponse.json({
