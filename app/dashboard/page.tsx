@@ -20,6 +20,23 @@ function formatDate(iso: string): string {
 
 async function InstagramFeed() {
     await connection();
+
+    if (!process.env.DATABASE_URL) {
+        return (
+            <section className="rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-sm space-y-2">
+                <h2 className="text-lg font-semibold text-gray-900">
+                    Database not connected yet
+                </h2>
+                <p className="text-sm text-gray-600">
+                    Connect a PostgreSQL database (<code>DATABASE_URL</code>) in
+                    your hosting environment and run{" "}
+                    <code>npx prisma migrate deploy</code> to enable the live
+                    citizen photo feed.
+                </p>
+            </section>
+        );
+    }
+
     const [stats, feed] = await Promise.all([
         getCivicDashboardData(),
         getPublishedPosts({ page: 1, limit: 20 }),
