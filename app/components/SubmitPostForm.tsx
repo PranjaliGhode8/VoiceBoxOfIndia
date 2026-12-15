@@ -236,12 +236,6 @@ export default function SubmitPostForm() {
             );
             return;
         }
-        if (location.latitude === null || location.longitude === null) {
-            setError(
-                "Please pin and confirm the exact location on the map (GPS, search, or click on the map)."
-            );
-            return;
-        }
         if (!confirmed) {
             setError("Please confirm the submission declaration before submitting.");
             return;
@@ -515,8 +509,8 @@ export default function SubmitPostForm() {
 
             <LocationSelector
                 eyebrow="EXACT LOCATION (COMPULSORY)"
-                heading="Pin the exact location"
-                subheading="Just like Uber, select your area, exact road, landmark, PIN code, and confirm the pin on the map."
+                heading="Enter the exact location"
+                subheading="Select your state, district, area, exact road, nearby landmark, and 6-digit PIN code."
                 requireExactLocation={true}
                 onLocationChange={handleLocationChange}
             />

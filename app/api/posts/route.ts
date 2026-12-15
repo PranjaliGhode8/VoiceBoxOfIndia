@@ -371,20 +371,9 @@ export async function POST(request: Request) {
                     { status: 400 }
                 );
             }
-            // Preserve user-selected coordinates exactly without silently modifying them
+            // Preserve user-selected coordinates if provided
             latitude = parsedLat;
             longitude = parsedLng;
-        }
-
-        if (requiresStrictEvidence && (latitude === null || longitude === null)) {
-            return NextResponse.json(
-                {
-                    success: false,
-                    message:
-                        "Please pin and confirm the exact map location (GPS, map search, or pin drop) to raise a complaint or public concern.",
-                },
-                { status: 400 }
-            );
         }
 
         const locationResult = await validateAndNormalizeLocation({

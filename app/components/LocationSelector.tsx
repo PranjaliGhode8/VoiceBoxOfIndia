@@ -1,19 +1,7 @@
 
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MapConfirmedLocation } from "./InteractiveLocationMap";
-
-const InteractiveLocationMap = dynamic(
-    () => import("./InteractiveLocationMap"),
-    {
-        ssr: false,
-        loading: () => (
-            <div className="h-64 animate-pulse rounded-xl border border-gray-200 bg-gray-100" />
-        ),
-    }
-);
 
 type Location = {
     code: string;
@@ -111,7 +99,6 @@ export default function LocationSelector({
     const [locationSource, setLocationSource] = useState<
         "GPS" | "SEARCH" | "MANUAL_PIN" | "MANUAL_TEXT" | null
     >(null);
-    const [showMap, setShowMap] = useState(true);
     const [manualLocalityMode, setManualLocalityMode] = useState(false);
 
     const [loading, setLoading] = useState(false);
@@ -135,29 +122,7 @@ export default function LocationSelector({
         setConfirmedLng(null);
         setLocationAccuracy(null);
         setLocationSource(null);
-        setShowMap(true);
         setManualLocalityMode(false);
-    }
-
-    function handleMapConfirmed(loc: MapConfirmedLocation) {
-        setConfirmedLat(loc.latitude);
-        setConfirmedLng(loc.longitude);
-        setLocationAccuracy(loc.locationAccuracy);
-        setLocationSource(loc.locationSource);
-        setDetectedAddress(loc.detectedAddress);
-
-        if (!localityName.trim() && loc.areaName) {
-            setLocalityName(loc.areaName);
-        }
-        if (!pinCode.trim() && loc.pinCode) {
-            setPinCode(loc.pinCode);
-        }
-        if (!postOfficeName && loc.postOfficeName) {
-            setPostOfficeName(loc.postOfficeName);
-        }
-        if (!landmark.trim() && loc.landmark) {
-            setLandmark(loc.landmark);
-        }
     }
 
     function handleStateChange(nextStateCode: string) {
@@ -884,51 +849,6 @@ export default function LocationSelector({
                 <p className="mt-4 text-sm text-green-800">
                     Rural location selected successfully.
                 </p>
-            )}
-
-            {(locationType === "urban" || locationType === "rural") && (
-                <div className="mt-5 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-gray-800">
-                            Pin Exact Location on Map{" "}
-                            {requireExactLocation ? "(Required)" : "(optional)"}
-                        </p>
-                        <button
-                            type="button"
-                            onClick={() => setShowMap((prev) => !prev)}
-                            className="rounded-lg border border-green-700 bg-white px-3 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-50"
-                        >
-                            {showMap
-                                ? "Hide Map"
-                                : confirmedLat !== null
-                                  ? "Edit Map Pin"
-                                  : "Open Interactive Map"}
-                        </button>
-                    </div>
-
-                    {confirmedLat !== null && confirmedLng !== null && !showMap && (
-                        <p className="text-xs text-green-800">
-                            Map pin confirmed: {confirmedLat.toFixed(5)},{" "}
-                            {confirmedLng.toFixed(5)}
-                            {locationSource ? ` (${locationSource})` : ""}
-                        </p>
-                    )}
-
-                    {showMap && (
-                        <InteractiveLocationMap
-                            initialLat={confirmedLat}
-                            initialLng={confirmedLng}
-                            contextHint={[
-                                districts.find((d) => d.code === districtCode)
-                                    ?.name,
-                                states.find((s) => s.code === stateCode)?.name,
-                            ]
-                                .filter(Boolean)
-                                .join(", ")}
-                            onConfirmLocation={handleMapConfirmed}
-                        />
-                    )}
-                </div>
             )}
         </section>
     );
