@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -36,6 +37,7 @@ function DistributionBar({
 }
 
 async function DashboardMetrics() {
+    await connection();
     const data = await getCivicDashboardData();
     const maxCategory = Math.max(1, ...data.byCategory.map((c) => c.count));
     const maxState = Math.max(1, ...data.byState.map((s) => s.count));

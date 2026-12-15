@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import Navbar from "../../components/Navbar";
 import PostInteractions from "../../components/PostInteractions";
@@ -24,6 +25,7 @@ async function PostDetailContent({
 }: {
     params: Promise<{ id: string }>;
 }) {
+    await connection();
     const { id } = await params;
     const post = await getPublishedPostById(id);
 
