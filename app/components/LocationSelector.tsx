@@ -29,6 +29,7 @@ type LocalityMatch = {
     latitude: number | null;
     longitude: number | null;
     source: string;
+    displayName: string | null;
 };
 
 type LocationSelectorProps = {
@@ -100,6 +101,8 @@ export default function LocationSelector({
         "GPS" | "SEARCH" | "MANUAL_PIN" | "MANUAL_TEXT" | null
     >(null);
     const [manualLocalityMode, setManualLocalityMode] = useState(false);
+
+    const suppressNextSearchRef = useRef(false);
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
@@ -273,6 +276,10 @@ export default function LocationSelector({
 
     // Search PIN codes and localities when query changes
     useEffect(() => {
+        if (suppressNextSearchRef.current) {
+            suppressNextSearchRef.current = false;
+            return;
+        }
         const trimmed = localityQuery.trim();
         if (trimmed.length < 2 || manualLocalityMode) {
             return;
@@ -588,23 +595,34 @@ export default function LocationSelector({
                                         )}
 
                                     {localityMatches.length > 0 && (
-                                        <ul className="max-h-52 divide-y divide-gray-200 overflow-y-auto rounded-lg border border-gray-200 bg-white">
+                                        <ul className="max-h-56 divide-y divide-gray-200 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-sm">
                                             {localityMatches.map((match) => (
                                                 <li key={match.id}>
                                                     <button
                                                         type="button"
                                                         onClick={() => {
+                                                            suppressNextSearchRef.current = true;
                                                             setLocalityName(
                                                                 match.officeName
                                                             );
                                                             setPostOfficeName(
-                                                                match.officeName
+                                                                match.source ===
+                                                                    "OpenStreetMap"
+                                                                    ? null
+                                                                    : match.officeName
                                                             );
-                                                            setPinCode(
-                                                                match.pincode
+                                                            if (match.pincode) {
+                                                                setPinCode(
+                                                                    match.pincode
+                                                                );
+                                                            }
+                                                            setDetectedAddress(
+                                                                match.displayName
                                                             );
                                                             setLocalityQuery(
-                                                                `${match.officeName} (${match.pincode})`
+                                                                match.pincode
+                                                                    ? `${match.officeName} (${match.pincode})`
+                                                                    : match.officeName
                                                             );
                                                             if (
                                                                 match.latitude !==
@@ -618,45 +636,89 @@ export default function LocationSelector({
                                                                 setConfirmedLng(
                                                                     match.longitude
                                                                 );
-                                                                setLocationSource(
-                                                                    "SEARCH"
-                                                                );
                                                             }
+                                                            setLocationSource(
+                                                                "SEARCH"
+                                                            );
                                                             setLocalityMatches(
                                                                 []
                                                             );
                                                         }}
-                                                        className="flex w-full items-center justify-between px-3 py-2.5 text-left text-xs hover:bg-green-50"
+                                                        className="flex w-full items-start justify-between gap-2 px-3 py-2.5 text-left text-xs hover:bg-green-50"
                                                     >
-                                                        <div>
+                                                        <div className="min-w-0 flex-1">
                                                             <p className="font-semibold text-gray-900">
                                                                 {
                                                                     match.officeName
                                                                 }
                                                             </p>
-                                                            <p className="text-gray-500">
-                                                                {[
-                                                                    match.officeType,
-                                                                    match.deliveryStatus,
-                                                                    match.taluka,
-                                                                    match.districtName,
-                                                                ]
-                                                                    .filter(
-                                                                        Boolean
-                                                                    )
-                                                                    .join(
-                                                                        " • "
-                                                                    )}
+                                                            <p className="truncate text-gray-500">
+                                                                {match.displayName ||
+                                                                    [
+                                                                        match.officeType,
+                                                                        match.deliveryStatus,
+                                                                        match.taluka,
+                                                                        match.districtName,
+                                                                    ]
+                                                                        .filter(
+                                                                            Boolean
+                                                                        )
+                                                                        .join(
+                                                                            " • "
+                                                                        )}
                                                             </p>
                                                         </div>
-                                                        <span className="rounded bg-green-100 px-2 py-0.5 font-mono font-semibold text-green-800">
-                                                            {match.pincode}
-                                                        </span>
+                                                        {match.pincode ? (
+                                                            <span className="shrink-0 rounded bg-green-100 px-2 py-0.5 font-mono font-semibold text-green-800">
+                                                                {match.pincode}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="shrink-0 rounded bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">
+                                                                OSM
+                                                            </span>
+                                                        )}
                                                     </button>
                                                 </li>
                                             ))}
                                         </ul>
                                     )}
+
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        <input
+                                            type="text"
+                                            value={localityName}
+                                            onChange={(e) =>
+                                                setLocalityName(e.target.value)
+                                            }
+                                            required={requireExactLocation}
+                                            maxLength={150}
+                                            placeholder={
+                                                requireExactLocation
+                                                    ? "Selected Locality / Area (required)"
+                                                    : "Selected Locality / Area"
+                                            }
+                                            className="rounded-lg border border-gray-300 bg-white p-3 text-sm"
+                                        />
+                                        <input
+                                            type="text"
+                                            value={pinCode}
+                                            onChange={(e) =>
+                                                setPinCode(
+                                                    e.target.value
+                                                        .replace(/\D/g, "")
+                                                        .slice(0, 6)
+                                                )
+                                            }
+                                            required={requireExactLocation}
+                                            maxLength={6}
+                                            placeholder={
+                                                requireExactLocation
+                                                    ? "6-digit PIN Code (required)"
+                                                    : "6-digit PIN Code"
+                                            }
+                                            className="rounded-lg border border-gray-300 bg-white p-3 text-sm"
+                                        />
+                                    </div>
                                 </div>
                             ) : (
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

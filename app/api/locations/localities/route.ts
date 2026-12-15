@@ -1,8 +1,25 @@
 import { NextResponse } from "next/server";
+import { geocodeAddress } from "../../../lib/geocoding";
 import { prisma } from "../../../lib/prisma";
+import { checkRateLimit, getClientKey } from "../../../lib/rate-limit";
 import type { Prisma } from "../../../generated/prisma/client";
 
 export async function GET(request: Request) {
+    const rateLimit = checkRateLimit(
+        getClientKey(request, "localities-autocomplete"),
+        30,
+        60_000
+    );
+    if (!rateLimit.allowed) {
+        return NextResponse.json(
+            {
+                success: false,
+                message: "Too many autocomplete requests. Please wait a moment.",
+            },
+            { status: 429 }
+        );
+    }
+
     try {
         const { searchParams } = new URL(request.url);
         const q = searchParams.get("q")?.trim() ?? "";
@@ -40,10 +57,10 @@ export async function GET(request: Request) {
             ];
         }
 
-        const results = await prisma.pincodeLocality.findMany({
+        const dbResults = await prisma.pincodeLocality.findMany({
             where,
             orderBy: [{ officeName: "asc" }, { pincode: "asc" }],
-            take: 25,
+            take: 15,
             select: {
                 id: true,
                 pincode: true,
@@ -59,10 +76,50 @@ export async function GET(request: Request) {
             },
         });
 
+        const combined = dbResults.map((item) => ({
+            ...item,
+            displayName: null as string | null,
+        }));
+
+        // Fallback / supplement with OpenStreetMap Nominatim autocomplete
+        if (combined.length < 5 && q.length >= 3) {
+            try {
+                const scopedQuery = [q, districtName, stateName]
+                    .filter(Boolean)
+                    .join(", ");
+                const osmMatches = await geocodeAddress(scopedQuery);
+
+                for (let idx = 0; idx < osmMatches.length; idx++) {
+                    const osm = osmMatches[idx];
+                    const shortName =
+                        osm.areaName ||
+                        osm.displayName.split(",")[0]?.trim() ||
+                        q;
+
+                    combined.push({
+                        id: `osm-${osm.latitude}-${osm.longitude}-${idx}`,
+                        pincode: osm.pinCode ?? "",
+                        officeName: shortName.slice(0, 150),
+                        officeType: null,
+                        deliveryStatus: null,
+                        taluka: null,
+                        districtName: osm.district ?? districtName,
+                        stateName: osm.state ?? stateName,
+                        latitude: osm.latitude,
+                        longitude: osm.longitude,
+                        source: "OpenStreetMap",
+                        displayName: osm.displayName,
+                    });
+                }
+            } catch {
+                // Gracefully return DB results if OpenStreetMap is temporarily unreachable
+            }
+        }
+
         return NextResponse.json({
             success: true,
-            count: results.length,
-            data: results,
+            count: combined.length,
+            data: combined,
         });
     } catch (error) {
         if (
