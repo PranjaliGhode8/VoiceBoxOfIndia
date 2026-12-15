@@ -16,6 +16,7 @@ type TranslatablePostBodyProps = {
     submittedDateLabel: string;
     locationLabel: string;
     settlementLabel: string | null;
+    coordinatesLabel?: string | null;
 };
 
 const LANGUAGE_OPTIONS = [
@@ -32,6 +33,7 @@ export default function TranslatablePostBody({
     submittedDateLabel,
     locationLabel,
     settlementLabel,
+    coordinatesLabel,
 }: TranslatablePostBodyProps) {
     const [activeLang, setActiveLang] = useState<string>("original");
     const [cache, setCache] = useState<Record<string, TranslationResult>>({});
@@ -132,6 +134,11 @@ export default function TranslatablePostBody({
                 {settlementLabel && (
                     <p className="text-xs text-gray-500">
                         Area type: {settlementLabel}
+                    </p>
+                )}
+                {coordinatesLabel && (
+                    <p className="text-xs text-gray-500">
+                        Approximate coordinates: {coordinatesLabel}
                     </p>
                 )}
             </div>

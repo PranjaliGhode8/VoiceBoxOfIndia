@@ -26,6 +26,8 @@ type LocalityMatch = {
     taluka: string | null;
     districtName: string;
     stateName: string;
+    latitude: number | null;
+    longitude: number | null;
     source: string;
 };
 
@@ -47,6 +49,8 @@ type LocationSelectorProps = {
         pinCode: string | null;
         localityName: string | null;
         streetAddress: string | null;
+        latitude: number | null;
+        longitude: number | null;
         isManualLocality: boolean;
     }) => void;
 };
@@ -76,6 +80,9 @@ export default function LocationSelector({
     const [pinCode, setPinCode] = useState("");
     const [localityName, setLocalityName] = useState("");
     const [streetAddress, setStreetAddress] = useState("");
+    const [latitudeInput, setLatitudeInput] = useState("");
+    const [longitudeInput, setLongitudeInput] = useState("");
+    const [geoBusy, setGeoBusy] = useState(false);
     const [manualLocalityMode, setManualLocalityMode] = useState(false);
 
     const [loading, setLoading] = useState(false);
@@ -92,7 +99,32 @@ export default function LocationSelector({
         setPinCode("");
         setLocalityName("");
         setStreetAddress("");
+        setLatitudeInput("");
+        setLongitudeInput("");
         setManualLocalityMode(false);
+    }
+
+    function handleUseCurrentLocation() {
+        if (!navigator.geolocation) {
+            setError("Browser geolocation is not supported.");
+            return;
+        }
+        setGeoBusy(true);
+        setError("");
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                setLatitudeInput(pos.coords.latitude.toFixed(3));
+                setLongitudeInput(pos.coords.longitude.toFixed(3));
+                setGeoBusy(false);
+            },
+            () => {
+                setError(
+                    "Unable to access your current location. You can enter coordinates manually or skip this optional field."
+                );
+                setGeoBusy(false);
+            },
+            { enableHighAccuracy: false, timeout: 8000 }
+        );
     }
 
     function handleStateChange(nextStateCode: string) {
@@ -320,6 +352,11 @@ export default function LocationSelector({
                 ? selectedUrbanBody
                 : selectedRuralBody;
 
+        const parsedLat =
+            latitudeInput.trim() !== "" ? Number(latitudeInput.trim()) : null;
+        const parsedLng =
+            longitudeInput.trim() !== "" ? Number(longitudeInput.trim()) : null;
+
         onLocationChangeRef.current?.({
             stateCode,
             stateName: selectedState?.name ?? "",
@@ -342,6 +379,14 @@ export default function LocationSelector({
             pinCode: pinCode.trim() || null,
             localityName: localityName.trim() || null,
             streetAddress: streetAddress.trim() || null,
+            latitude:
+                parsedLat !== null && Number.isFinite(parsedLat)
+                    ? parsedLat
+                    : null,
+            longitude:
+                parsedLng !== null && Number.isFinite(parsedLng)
+                    ? parsedLng
+                    : null,
             isManualLocality: manualLocalityMode,
         });
     }, [
@@ -359,6 +404,8 @@ export default function LocationSelector({
         pinCode,
         localityName,
         streetAddress,
+        latitudeInput,
+        longitudeInput,
         manualLocalityMode,
     ]);
 
@@ -550,6 +597,23 @@ export default function LocationSelector({
                                                             setLocalityQuery(
                                                                 `${match.officeName} (${match.pincode})`
                                                             );
+                                                            if (
+                                                                match.latitude !==
+                                                                    null &&
+                                                                match.longitude !==
+                                                                    null
+                                                            ) {
+                                                                setLatitudeInput(
+                                                                    match.latitude.toFixed(
+                                                                        3
+                                                                    )
+                                                                );
+                                                                setLongitudeInput(
+                                                                    match.longitude.toFixed(
+                                                                        3
+                                                                    )
+                                                                );
+                                                            }
                                                             setLocalityMatches(
                                                                 []
                                                             );
@@ -729,6 +793,48 @@ export default function LocationSelector({
                 <p className="mt-4 text-sm text-green-800">
                     Rural location selected successfully.
                 </p>
+            )}
+
+            {(locationType === "urban" || locationType === "rural") && (
+                <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <p className="text-sm font-semibold text-gray-800">
+                                Approximate Map Location (optional)
+                            </p>
+                            <p className="text-xs text-gray-500">
+                                Rounded to ~100m to protect exact home addresses.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            disabled={geoBusy}
+                            onClick={handleUseCurrentLocation}
+                            className="rounded-lg border border-green-700 bg-white px-3 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-50 disabled:opacity-60"
+                        >
+                            {geoBusy ? "Locating..." : "Use Current Location"}
+                        </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            value={latitudeInput}
+                            onChange={(e) => setLatitudeInput(e.target.value)}
+                            placeholder="Latitude (e.g., 21.146)"
+                            className="rounded-lg border border-gray-300 bg-white p-2.5 text-xs"
+                        />
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            value={longitudeInput}
+                            onChange={(e) => setLongitudeInput(e.target.value)}
+                            placeholder="Longitude (e.g., 79.088)"
+                            className="rounded-lg border border-gray-300 bg-white p-2.5 text-xs"
+                        />
+                    </div>
+                </div>
             )}
         </section>
     );

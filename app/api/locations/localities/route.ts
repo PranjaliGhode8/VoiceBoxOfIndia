@@ -53,6 +53,8 @@ export async function GET(request: Request) {
                 taluka: true,
                 districtName: true,
                 stateName: true,
+                latitude: true,
+                longitude: true,
                 source: true,
             },
         });

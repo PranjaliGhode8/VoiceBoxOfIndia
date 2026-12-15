@@ -224,6 +224,53 @@ export async function POST(request: Request) {
             );
         }
 
+        let latitude: number | null = null;
+        let longitude: number | null = null;
+        const hasLat =
+            payload.latitude !== null &&
+            payload.latitude !== undefined &&
+            payload.latitude !== "";
+        const hasLng =
+            payload.longitude !== null &&
+            payload.longitude !== undefined &&
+            payload.longitude !== "";
+
+        if (hasLat !== hasLng) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message:
+                        "Please provide both latitude and longitude, or leave both empty.",
+                },
+                { status: 400 }
+            );
+        }
+
+        if (hasLat && hasLng) {
+            const parsedLat = Number(payload.latitude);
+            const parsedLng = Number(payload.longitude);
+            if (
+                !Number.isFinite(parsedLat) ||
+                !Number.isFinite(parsedLng) ||
+                parsedLat < 5 ||
+                parsedLat > 38 ||
+                parsedLng < 67 ||
+                parsedLng > 99
+            ) {
+                return NextResponse.json(
+                    {
+                        success: false,
+                        message:
+                            "Coordinates must be valid approximate coordinates within India.",
+                    },
+                    { status: 400 }
+                );
+            }
+            // Round to 3 decimal places (~110m) to protect exact home addresses
+            latitude = Math.round(parsedLat * 1000) / 1000;
+            longitude = Math.round(parsedLng * 1000) / 1000;
+        }
+
         const locationResult = await validateAndNormalizeLocation({
             stateCode,
             districtCode,
@@ -265,6 +312,8 @@ export async function POST(request: Request) {
                 pinCode,
                 localityName,
                 streetAddress,
+                latitude,
+                longitude,
                 isManualLocality,
             },
         });

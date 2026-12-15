@@ -27,6 +27,8 @@ type SelectedLocation = {
     pinCode: string | null;
     localityName: string | null;
     streetAddress: string | null;
+    latitude: number | null;
+    longitude: number | null;
     isManualLocality: boolean;
 };
 
@@ -56,6 +58,8 @@ const emptyLocation: SelectedLocation = {
     pinCode: null,
     localityName: null,
     streetAddress: null,
+    latitude: null,
+    longitude: null,
     isManualLocality: false,
 };
 
@@ -198,6 +202,8 @@ export default function SubmitPostForm() {
                     pinCode: location.pinCode,
                     localityName: location.localityName,
                     streetAddress: location.streetAddress,
+                    latitude: location.latitude,
+                    longitude: location.longitude,
                     isManualLocality: location.isManualLocality,
                 }),
             });

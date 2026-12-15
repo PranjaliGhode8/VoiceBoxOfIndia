@@ -84,6 +84,8 @@ model Post {
   pinCode         String?         @db.VarChar(6)
   localityName    String?         @db.VarChar(150)
   streetAddress   String?         @db.VarChar(200)
+  latitude        Float?
+  longitude       Float?
   isManualLocality Boolean        @default(false)
 
   // Review and resolution

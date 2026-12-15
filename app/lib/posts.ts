@@ -41,6 +41,8 @@ export type PublicPostDetail = Omit<PublicPostSummary, "descriptionPreview"> & {
     localBodyCode: string | null;
     villageCode: string | null;
     streetAddress: string | null;
+    latitude: number | null;
+    longitude: number | null;
     updatedAt: string;
 };
 
@@ -215,6 +217,8 @@ export async function getPublishedPostById(
         pinCode: post.pinCode,
         localityName: post.localityName,
         streetAddress: post.streetAddress,
+        latitude: post.latitude,
+        longitude: post.longitude,
         moderationStatus: post.moderationStatus,
         resolutionStatus: post.resolutionStatus,
         supportCount: post._count.votes,

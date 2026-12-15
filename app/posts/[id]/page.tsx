@@ -78,6 +78,11 @@ async function PostDetailContent({
                                 : "Rural"
                             : null
                     }
+                    coordinatesLabel={
+                        post.latitude !== null && post.longitude !== null
+                            ? `${post.latitude.toFixed(3)}, ${post.longitude.toFixed(3)}`
+                            : null
+                    }
                 />
 
                 <div className="border-t border-gray-200 pt-5 text-xs text-gray-500 space-y-1">
