@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { geocodeAddress } from "../../../lib/geocoding";
 import { checkRateLimit, getClientKey } from "../../../lib/rate-limit";
 
 type GoogleAutocompletePrediction = {
@@ -15,6 +16,21 @@ type GoogleAutocompleteResponse = {
     error_message?: string;
     predictions?: GoogleAutocompletePrediction[];
 };
+
+function encodeOsmPlaceId(payload: {
+    formattedAddress: string;
+    latitude: number;
+    longitude: number;
+    areaName: string | null;
+    district: string | null;
+    state: string | null;
+    pinCode: string | null;
+}): string {
+    const encoded = Buffer.from(JSON.stringify(payload), "utf-8").toString(
+        "base64url"
+    );
+    return `osm:${encoded}`;
+}
 
 export async function GET(request: Request) {
     const rateLimit = checkRateLimit(
@@ -52,16 +68,34 @@ export async function GET(request: Request) {
             process.env.GOOGLE_MAPS_API_KEY?.trim() ||
             process.env.GOOGLE_PLACES_API_KEY?.trim();
 
+        // Free OpenStreetMap Nominatim fallback when GOOGLE_MAPS_API_KEY is not configured
         if (!apiKey) {
-            return NextResponse.json(
-                {
-                    success: false,
-                    code: "MISSING_API_KEY",
-                    message:
-                        "Google Places API key is not configured. Set GOOGLE_MAPS_API_KEY in environment variables.",
-                },
-                { status: 503 }
-            );
+            const osmResults = await geocodeAddress(input);
+            const predictions = osmResults.map((item) => {
+                const parts = item.displayName.split(",").map((p) => p.trim());
+                const mainText = parts[0] || item.displayName;
+                const secondaryText = parts.slice(1).join(", ");
+                return {
+                    placeId: encodeOsmPlaceId({
+                        formattedAddress: item.displayName,
+                        latitude: item.latitude,
+                        longitude: item.longitude,
+                        areaName: item.areaName,
+                        district: item.district,
+                        state: item.state,
+                        pinCode: item.pinCode,
+                    }),
+                    description: item.displayName,
+                    mainText,
+                    secondaryText,
+                };
+            });
+
+            return NextResponse.json({
+                success: true,
+                provider: "openstreetmap",
+                data: predictions,
+            });
         }
 
         const params = new URLSearchParams({
@@ -109,6 +143,7 @@ export async function GET(request: Request) {
 
         return NextResponse.json({
             success: true,
+            provider: "google",
             data: predictions,
         });
     } catch (error) {
@@ -124,7 +159,7 @@ export async function GET(request: Request) {
             {
                 success: false,
                 message:
-                    "Google Places Autocomplete is temporarily unavailable.",
+                    "Address autocomplete service is temporarily unavailable.",
             },
             { status: 503 }
         );

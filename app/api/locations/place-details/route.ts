@@ -24,6 +24,16 @@ type GooglePlaceDetailsResponse = {
     };
 };
 
+type OsmPlacePayload = {
+    formattedAddress?: string;
+    latitude?: number;
+    longitude?: number;
+    areaName?: string | null;
+    district?: string | null;
+    state?: string | null;
+    pinCode?: string | null;
+};
+
 function findComponent(
     components: GoogleAddressComponent[],
     typesToMatch: string[]
@@ -58,11 +68,67 @@ export async function GET(request: Request) {
         const placeId = searchParams.get("placeId")?.trim() ?? "";
         const sessionToken = searchParams.get("sessionToken")?.trim() ?? "";
 
-        if (!placeId || placeId.length > 256) {
+        if (!placeId || placeId.length > 2048) {
             return NextResponse.json(
                 { success: false, message: "Valid placeId is required." },
                 { status: 400 }
             );
+        }
+
+        // Handle OpenStreetMap Nominatim fallback placeId
+        if (placeId.startsWith("osm:")) {
+            try {
+                const decoded = JSON.parse(
+                    Buffer.from(placeId.slice(4), "base64url").toString("utf-8")
+                ) as OsmPlacePayload;
+
+                const formattedAddress = decoded.formattedAddress?.trim() ?? "";
+                const lat = decoded.latitude;
+                const lng = decoded.longitude;
+
+                if (
+                    !formattedAddress ||
+                    typeof lat !== "number" ||
+                    typeof lng !== "number" ||
+                    !Number.isFinite(lat) ||
+                    !Number.isFinite(lng) ||
+                    lat < 5 ||
+                    lat > 38 ||
+                    lng < 67 ||
+                    lng > 99
+                ) {
+                    return NextResponse.json(
+                        {
+                            success: false,
+                            message:
+                                "Selected address does not have valid India coordinates.",
+                        },
+                        { status: 400 }
+                    );
+                }
+
+                return NextResponse.json({
+                    success: true,
+                    data: {
+                        placeId: `osm:${lat.toFixed(6)},${lng.toFixed(6)}`,
+                        formattedAddress,
+                        latitude: lat,
+                        longitude: lng,
+                        areaName: decoded.areaName ?? null,
+                        district: decoded.district ?? null,
+                        state: decoded.state ?? null,
+                        pinCode: decoded.pinCode ?? null,
+                    },
+                });
+            } catch {
+                return NextResponse.json(
+                    {
+                        success: false,
+                        message: "Invalid address selection token.",
+                    },
+                    { status: 400 }
+                );
+            }
         }
 
         const apiKey =
@@ -190,7 +256,7 @@ export async function GET(request: Request) {
         return NextResponse.json(
             {
                 success: false,
-                message: "Google Place Details service is temporarily unavailable.",
+                message: "Place Details service is temporarily unavailable.",
             },
             { status: 503 }
         );
