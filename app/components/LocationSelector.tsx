@@ -7,14 +7,22 @@ type Location = {
     name: string;
 };
 
-type GeocodeMatch = {
-    displayName: string;
+type PlacePrediction = {
+    placeId: string;
+    description: string;
+    mainText: string;
+    secondaryText: string;
+};
+
+type VerifiedPlaceDetails = {
+    placeId: string;
+    formattedAddress: string;
     latitude: number;
     longitude: number;
     areaName: string | null;
-    pinCode: string | null;
     district: string | null;
     state: string | null;
+    pinCode: string | null;
 };
 
 type LocationSelectorProps = {
@@ -33,6 +41,7 @@ type LocationSelectorProps = {
         localBodyCode: string | null;
         localBodyName: string | null;
         villageCode: string | null;
+        placeId: string | null;
         pinCode: string | null;
         localityName: string | null;
         areaName: string | null;
@@ -47,6 +56,13 @@ type LocationSelectorProps = {
         isManualLocality: boolean;
     }) => void;
 };
+
+function createSessionToken(): string {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+    }
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
 
 function normalizeGeoName(value: string): string {
     return value
@@ -84,7 +100,7 @@ function findBestLocationMatch(
 export default function LocationSelector({
     eyebrow = "EXACT LOCATION",
     heading = "Where is this happening?",
-    subheading = "Search for your exact street, area, or landmark using the Geocoding API, or use your current GPS location.",
+    subheading = "Start typing and select a verified address from the Google Places dropdown.",
     requireExactLocation = false,
     onLocationChange,
 }: LocationSelectorProps) {
@@ -95,23 +111,18 @@ export default function LocationSelector({
     const [districtCode, setDistrictCode] = useState("");
 
     const [addressQuery, setAddressQuery] = useState("");
-    const [geocodeMatches, setGeocodeMatches] = useState<GeocodeMatch[]>([]);
+    const [predictions, setPredictions] = useState<PlacePrediction[]>([]);
     const [searchingAddress, setSearchingAddress] = useState(false);
-    const [gpsLoading, setGpsLoading] = useState(false);
+    const [verifyingPlace, setVerifyingPlace] = useState(false);
+    const sessionTokenRef = useRef<string>("");
 
-    const [pinCode, setPinCode] = useState("");
-    const [localityName, setLocalityName] = useState("");
-    const [streetAddress, setStreetAddress] = useState("");
-    const [landmark, setLandmark] = useState("");
-    const [postOfficeName, setPostOfficeName] = useState<string | null>(null);
+    const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
+    const [pinCode, setPinCode] = useState<string | null>(null);
+    const [localityName, setLocalityName] = useState<string | null>(null);
     const [detectedAddress, setDetectedAddress] = useState<string | null>(null);
     const [confirmedLat, setConfirmedLat] = useState<number | null>(null);
     const [confirmedLng, setConfirmedLng] = useState<number | null>(null);
-    const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
-    const [locationSource, setLocationSource] = useState<
-        "GPS" | "SEARCH" | "MANUAL_PIN" | "MANUAL_TEXT" | null
-    >(null);
-    const [showManualFields, setShowManualFields] = useState(false);
+    const [needsAdminFallback, setNeedsAdminFallback] = useState(false);
 
     const suppressNextSearchRef = useRef(false);
     const pendingDistrictNameRef = useRef<string | null>(null);
@@ -156,7 +167,6 @@ export default function LocationSelector({
         let cancelled = false;
         async function loadDistricts() {
             setLoadingDistricts(true);
-            setError("");
             try {
                 const response = await fetch(
                     `/api/locations/districts?stateCode=${encodeURIComponent(stateCode)}`
@@ -174,8 +184,9 @@ export default function LocationSelector({
                         pendingDistrictNameRef.current = null;
                         if (matched) {
                             setDistrictCode(matched.code);
+                            setNeedsAdminFallback(false);
                         } else {
-                            setShowManualFields(true);
+                            setNeedsAdminFallback(true);
                         }
                     }
                 }
@@ -196,7 +207,7 @@ export default function LocationSelector({
         };
     }, [stateCode]);
 
-    // Geocode address search (debounced)
+    // Google Places Autocomplete search (debounced)
     useEffect(() => {
         if (suppressNextSearchRef.current) {
             suppressNextSearchRef.current = false;
@@ -213,23 +224,40 @@ export default function LocationSelector({
             setSearchingAddress(true);
             setError("");
             try {
+                if (!sessionTokenRef.current) {
+                    sessionTokenRef.current = createSessionToken();
+                }
+                const params = new URLSearchParams({
+                    input: q,
+                    sessionToken: sessionTokenRef.current,
+                });
                 const res = await fetch(
-                    `/api/locations/geocode?q=${encodeURIComponent(q)}`
+                    `/api/locations/places-autocomplete?${params.toString()}`
                 );
                 const json = await res.json();
-                if (!cancelled && res.ok && json.success) {
-                    setGeocodeMatches(json.data ?? []);
+                if (!cancelled) {
+                    if (res.ok && json.success) {
+                        setPredictions(json.data ?? []);
+                    } else {
+                        setPredictions([]);
+                        if (json.message) {
+                            setError(json.message);
+                        }
+                    }
                 }
             } catch {
                 if (!cancelled) {
-                    setGeocodeMatches([]);
+                    setPredictions([]);
+                    setError(
+                        "Unable to reach Google Places Autocomplete right now."
+                    );
                 }
             } finally {
                 if (!cancelled) {
                     setSearchingAddress(false);
                 }
             }
-        }, 350);
+        }, 300);
 
         return () => {
             cancelled = true;
@@ -237,17 +265,18 @@ export default function LocationSelector({
         };
     }, [addressQuery]);
 
-    // Emit normalized location payload upward
+    // Emit strictly verified location upward
     useEffect(() => {
         const selectedState = states.find((item) => item.code === stateCode);
         const selectedDistrict = districts.find(
             (item) => item.code === districtCode
         );
 
-        const cleanPin = pinCode.trim();
-        const cleanLocality = localityName.trim();
-        const cleanStreet = streetAddress.trim();
-        const cleanLandmark = landmark.trim();
+        const hasVerifiedPlace =
+            Boolean(selectedPlaceId) &&
+            Boolean(detectedAddress) &&
+            confirmedLat !== null &&
+            confirmedLng !== null;
 
         onLocationChangeRef.current?.({
             stateCode,
@@ -260,37 +289,47 @@ export default function LocationSelector({
             localBodyCode: null,
             localBodyName: null,
             villageCode: null,
-            pinCode: cleanPin || null,
-            localityName: cleanLocality || null,
-            areaName: cleanLocality || null,
-            postOfficeName,
-            streetAddress: cleanStreet || detectedAddress || null,
-            landmark: cleanLandmark || null,
-            detectedAddress,
-            latitude: confirmedLat,
-            longitude: confirmedLng,
-            locationAccuracy,
-            locationSource:
-                locationSource ?? (cleanStreet ? "MANUAL_TEXT" : null),
-            isManualLocality: showManualFields,
+            placeId: hasVerifiedPlace ? selectedPlaceId : null,
+            pinCode: hasVerifiedPlace ? pinCode : null,
+            localityName: hasVerifiedPlace ? localityName : null,
+            areaName: hasVerifiedPlace ? localityName : null,
+            postOfficeName: null,
+            streetAddress: hasVerifiedPlace
+                ? detectedAddress!.slice(0, 200)
+                : null,
+            landmark: null,
+            detectedAddress: hasVerifiedPlace ? detectedAddress : null,
+            latitude: hasVerifiedPlace ? confirmedLat : null,
+            longitude: hasVerifiedPlace ? confirmedLng : null,
+            locationAccuracy: null,
+            locationSource: hasVerifiedPlace ? "SEARCH" : null,
+            isManualLocality: false,
         });
     }, [
         states,
         districts,
         stateCode,
         districtCode,
+        selectedPlaceId,
         pinCode,
         localityName,
-        postOfficeName,
-        streetAddress,
-        landmark,
         detectedAddress,
         confirmedLat,
         confirmedLng,
-        locationAccuracy,
-        locationSource,
-        showManualFields,
     ]);
+
+    function clearVerifiedSelection() {
+        setSelectedPlaceId(null);
+        setDetectedAddress(null);
+        setConfirmedLat(null);
+        setConfirmedLng(null);
+        setLocalityName(null);
+        setPinCode(null);
+        setStateCode("");
+        setDistrictCode("");
+        setDistricts([]);
+        setNeedsAdminFallback(false);
+    }
 
     function applyStateAndDistrict(
         stateNameCandidate: string | null,
@@ -298,7 +337,7 @@ export default function LocationSelector({
     ) {
         const matchedState = findBestLocationMatch(states, stateNameCandidate);
         if (!matchedState) {
-            setShowManualFields(true);
+            setNeedsAdminFallback(true);
             return;
         }
 
@@ -309,8 +348,9 @@ export default function LocationSelector({
             );
             if (matchedDistrict) {
                 setDistrictCode(matchedDistrict.code);
+                setNeedsAdminFallback(false);
             } else {
-                setShowManualFields(true);
+                setNeedsAdminFallback(true);
             }
             return;
         }
@@ -320,100 +360,66 @@ export default function LocationSelector({
         setStateCode(matchedState.code);
     }
 
-    function handleSelectGeocode(match: GeocodeMatch) {
-        suppressNextSearchRef.current = true;
-        setAddressQuery(match.displayName);
-        setGeocodeMatches([]);
-        setDetectedAddress(match.displayName);
-        setStreetAddress(match.displayName.slice(0, 200));
-        setLocalityName(
-            match.areaName ??
-                match.displayName.split(",")[0]?.trim().slice(0, 150) ??
-                ""
-        );
-        setPinCode(match.pinCode ?? "");
-        setPostOfficeName(null);
-        setConfirmedLat(match.latitude);
-        setConfirmedLng(match.longitude);
-        setLocationAccuracy(null);
-        setLocationSource("SEARCH");
+    async function handleSelectPrediction(prediction: PlacePrediction) {
+        setVerifyingPlace(true);
         setError("");
+        setPredictions([]);
 
-        applyStateAndDistrict(match.state, match.district);
-    }
+        try {
+            if (!sessionTokenRef.current) {
+                sessionTokenRef.current = createSessionToken();
+            }
+            const params = new URLSearchParams({
+                placeId: prediction.placeId,
+                sessionToken: sessionTokenRef.current,
+            });
+            const res = await fetch(
+                `/api/locations/place-details?${params.toString()}`
+            );
+            const json = await res.json();
 
-    function handleUseGps() {
-        if (typeof navigator === "undefined" || !navigator.geolocation) {
-            setError("GPS location is not supported in this browser.");
-            return;
-        }
-
-        setGpsLoading(true);
-        setError("");
-
-        navigator.geolocation.getCurrentPosition(
-            async (pos) => {
-                const { latitude, longitude, accuracy } = pos.coords;
-                setConfirmedLat(latitude);
-                setConfirmedLng(longitude);
-                setLocationAccuracy(
-                    Number.isFinite(accuracy) ? Math.round(accuracy) : null
-                );
-                setLocationSource("GPS");
-
-                try {
-                    const res = await fetch(
-                        `/api/locations/reverse-geocode?lat=${encodeURIComponent(
-                            latitude
-                        )}&lng=${encodeURIComponent(longitude)}`
-                    );
-                    const json = await res.json();
-                    if (res.ok && json.success && json.data) {
-                        const data = json.data as {
-                            detectedAddress: string | null;
-                            areaName: string | null;
-                            pinCode: string | null;
-                            postOfficeName: string | null;
-                            landmark: string | null;
-                            district: string | null;
-                            state: string | null;
-                        };
-                        const fullAddr =
-                            data.detectedAddress ??
-                            `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
-                        suppressNextSearchRef.current = true;
-                        setAddressQuery(fullAddr);
-                        setDetectedAddress(fullAddr);
-                        setStreetAddress(fullAddr.slice(0, 200));
-                        setLocalityName(data.areaName ?? "");
-                        setPinCode(data.pinCode ?? "");
-                        setPostOfficeName(data.postOfficeName ?? null);
-                        if (data.landmark) setLandmark(data.landmark);
-                        applyStateAndDistrict(data.state, data.district);
-                    }
-                } catch {
-                    setError(
-                        "Captured GPS coordinates, but could not fetch address. Please select State and District."
-                    );
-                    setShowManualFields(true);
-                } finally {
-                    setGpsLoading(false);
-                }
-            },
-            () => {
-                setGpsLoading(false);
+            if (!res.ok || !json.success || !json.data) {
+                clearVerifiedSelection();
                 setError(
-                    "Unable to access your GPS location. Please search your address instead."
+                    json.message ??
+                        "Selected address could not be verified. Please choose another result."
                 );
-            },
-            { enableHighAccuracy: true, timeout: 10_000 }
-        );
+                return;
+            }
+
+            const details = json.data as VerifiedPlaceDetails;
+
+            suppressNextSearchRef.current = true;
+            setAddressQuery(details.formattedAddress);
+            setSelectedPlaceId(details.placeId);
+            setDetectedAddress(details.formattedAddress);
+            setConfirmedLat(details.latitude);
+            setConfirmedLng(details.longitude);
+            setLocalityName(
+                details.areaName ??
+                    details.formattedAddress.split(",")[0]?.trim().slice(0, 150) ??
+                    null
+            );
+            setPinCode(details.pinCode);
+            sessionTokenRef.current = createSessionToken();
+
+            applyStateAndDistrict(details.state, details.district);
+        } catch {
+            clearVerifiedSelection();
+            setError(
+                "Unable to verify the selected location with Google Place Details."
+            );
+        } finally {
+            setVerifyingPlace(false);
+        }
     }
 
     const selectedState = states.find((item) => item.code === stateCode);
     const selectedDistrict = districts.find(
         (item) => item.code === districtCode
     );
+    const hasTypedUnselected =
+        addressQuery.trim().length > 0 && !selectedPlaceId;
 
     return (
         <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
@@ -423,143 +429,121 @@ export default function LocationSelector({
             <h2 className="mt-1 text-xl font-bold text-gray-900">{heading}</h2>
             <p className="mt-1 text-sm text-gray-600">{subheading}</p>
 
-            {/* Primary Geocoding Search + GPS */}
             <div className="mt-5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                    <label
-                        htmlFor="geocode-address-search"
-                        className="block text-sm font-semibold text-gray-800"
-                    >
-                        Exact Address{requireExactLocation ? " *" : ""}
-                    </label>
-                    <button
-                        type="button"
-                        disabled={gpsLoading}
-                        onClick={handleUseGps}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-green-700 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-900 hover:bg-green-100 disabled:opacity-60"
-                    >
-                        {gpsLoading ? "Locating..." : "Use My GPS"}
-                    </button>
-                </div>
+                <label
+                    htmlFor="geocode-address-search"
+                    className="block text-sm font-semibold text-gray-800"
+                >
+                    Exact Address{requireExactLocation ? " *" : ""}
+                </label>
 
                 <input
                     id="geocode-address-search"
                     type="text"
+                    autoComplete="off"
                     value={addressQuery}
                     onChange={(e) => {
                         const val = e.target.value;
                         setAddressQuery(val);
+                        if (selectedPlaceId) {
+                            clearVerifiedSelection();
+                        }
                         if (val.trim().length < 3) {
-                            setGeocodeMatches([]);
+                            setPredictions([]);
                             setSearchingAddress(false);
                         }
                     }}
-                    placeholder="Type street, area, landmark, or city (e.g. Dharampeth, Nagpur)"
+                    placeholder="Type an address and select from Google Places suggestions..."
                     className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm focus:border-green-700 focus:outline-none"
                 />
 
                 {searchingAddress && (
                     <p className="text-xs text-gray-500">
-                        Searching exact addresses...
+                        Searching Google Places...
                     </p>
                 )}
 
-                {geocodeMatches.length > 0 && (
-                    <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-                        {geocodeMatches.map((match, idx) => (
-                            <li key={`${match.latitude}-${match.longitude}-${idx}`}>
+                {verifyingPlace && (
+                    <p className="text-xs font-medium text-green-800">
+                        Verifying formatted address and map coordinates...
+                    </p>
+                )}
+
+                {hasTypedUnselected &&
+                    !searchingAddress &&
+                    !verifyingPlace &&
+                    predictions.length === 0 && (
+                        <p className="text-xs text-amber-700">
+                            Please select a location from the dropdown list.
+                            Manually typed addresses cannot be submitted.
+                        </p>
+                    )}
+
+                {predictions.length > 0 && (
+                    <ul
+                        role="listbox"
+                        aria-label="Google Places address suggestions"
+                        className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-sm"
+                    >
+                        {predictions.map((prediction) => (
+                            <li key={prediction.placeId}>
                                 <button
                                     type="button"
-                                    onClick={() => handleSelectGeocode(match)}
+                                    onClick={() =>
+                                        handleSelectPrediction(prediction)
+                                    }
                                     className="w-full px-3.5 py-2.5 text-left hover:bg-green-50"
                                 >
                                     <p className="text-sm font-medium text-gray-900">
-                                        {match.displayName}
+                                        {prediction.mainText}
                                     </p>
-                                    <p className="mt-0.5 text-xs text-gray-500">
-                                        {[
-                                            match.areaName,
-                                            match.district,
-                                            match.state,
-                                            match.pinCode
-                                                ? `PIN ${match.pinCode}`
-                                                : null,
-                                        ]
-                                            .filter(Boolean)
-                                            .join(" • ")}
-                                    </p>
+                                    {prediction.secondaryText && (
+                                        <p className="mt-0.5 text-xs text-gray-500">
+                                            {prediction.secondaryText}
+                                        </p>
+                                    )}
                                 </button>
                             </li>
                         ))}
                     </ul>
                 )}
 
-                {/* Detected Location Summary Card */}
-                {(detectedAddress || (selectedState && selectedDistrict)) && (
-                    <div className="rounded-xl border border-green-200 bg-green-50/60 p-3.5 text-xs sm:text-sm">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div className="space-y-1">
-                                <p className="font-semibold text-green-950">
-                                    {detectedAddress ??
-                                        streetAddress ??
-                                        "Selected Location"}
-                                </p>
-                                <p className="text-xs text-green-900">
-                                    {[
-                                        localityName || null,
-                                        selectedDistrict?.name ?? null,
-                                        selectedState?.name ?? null,
-                                        pinCode ? `PIN ${pinCode}` : null,
-                                    ]
-                                        .filter(Boolean)
-                                        .join(" • ")}
-                                </p>
-                                {confirmedLat !== null &&
-                                    confirmedLng !== null && (
-                                        <p className="font-mono text-[11px] text-green-800">
-                                            GPS: {confirmedLat.toFixed(5)},{" "}
-                                            {confirmedLng.toFixed(5)}
-                                        </p>
-                                    )}
-                            </div>
-
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setShowManualFields((prev) => !prev)
-                                }
-                                className="text-xs font-semibold text-green-800 hover:underline"
-                            >
-                                {showManualFields
-                                    ? "Hide details"
-                                    : "Edit details"}
-                            </button>
+                {selectedPlaceId &&
+                    detectedAddress &&
+                    confirmedLat !== null &&
+                    confirmedLng !== null && (
+                        <div className="rounded-xl border border-green-200 bg-green-50/70 p-3.5 text-xs sm:text-sm">
+                            <p className="font-semibold text-green-950">
+                                Verified Location: {detectedAddress}
+                            </p>
+                            <p className="mt-1 text-xs text-green-900">
+                                {[
+                                    localityName,
+                                    selectedDistrict?.name ?? null,
+                                    selectedState?.name ?? null,
+                                    pinCode ? `PIN ${pinCode}` : null,
+                                ]
+                                    .filter(Boolean)
+                                    .join(" • ")}
+                            </p>
+                            <p className="mt-1 font-mono text-[11px] text-green-800">
+                                Coordinates: {confirmedLat.toFixed(6)},{" "}
+                                {confirmedLng.toFixed(6)}
+                            </p>
                         </div>
-                    </div>
-                )}
-
-                {!detectedAddress && !showManualFields && (
-                    <button
-                        type="button"
-                        onClick={() => setShowManualFields(true)}
-                        className="text-xs font-semibold text-green-800 hover:underline"
-                    >
-                        Or enter State, District &amp; Address manually
-                    </button>
-                )}
+                    )}
             </div>
 
-            {/* Fallback / Manual Edit Fields (only shown when needed or requested) */}
-            {(showManualFields ||
-                (Boolean(detectedAddress) && (!stateCode || !districtCode))) && (
-                <div className="mt-5 space-y-4 border-t border-gray-100 pt-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {/* Administrative State/District fallback only when Google Place Details state/district name needs manual matching */}
+            {selectedPlaceId &&
+                (needsAdminFallback || !stateCode || !districtCode) && (
+                    <div className="mt-4 grid grid-cols-1 gap-4 border-t border-gray-100 pt-4 sm:grid-cols-2">
                         <div>
                             <label
                                 htmlFor="location-state"
                                 className="mb-1.5 block text-xs font-semibold text-gray-700"
                             >
-                                State / Union Territory *
+                                Confirm State / Union Territory *
                             </label>
                             <select
                                 id="location-state"
@@ -587,7 +571,7 @@ export default function LocationSelector({
                                 htmlFor="location-district"
                                 className="mb-1.5 block text-xs font-semibold text-gray-700"
                             >
-                                District *
+                                Confirm District *
                             </label>
                             <select
                                 id="location-district"
@@ -609,91 +593,13 @@ export default function LocationSelector({
                             </select>
                         </div>
                     </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div>
-                            <label
-                                htmlFor="location-area"
-                                className="mb-1.5 block text-xs font-semibold text-gray-700"
-                            >
-                                Locality / Area
-                            </label>
-                            <input
-                                id="location-area"
-                                type="text"
-                                value={localityName}
-                                onChange={(e) =>
-                                    setLocalityName(e.target.value)
-                                }
-                                placeholder="e.g. Dharampeth"
-                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-                            />
-                        </div>
-
-                        <div>
-                            <label
-                                htmlFor="location-pin"
-                                className="mb-1.5 block text-xs font-semibold text-gray-700"
-                            >
-                                6-Digit PIN Code (Optional)
-                            </label>
-                            <input
-                                id="location-pin"
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={6}
-                                value={pinCode}
-                                onChange={(e) =>
-                                    setPinCode(
-                                        e.target.value
-                                            .replace(/\D/g, "")
-                                            .slice(0, 6)
-                                    )
-                                }
-                                placeholder="e.g. 440010"
-                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-                            />
-                        </div>
-                    </div>
-
-                    <div>
-                        <label
-                            htmlFor="location-street"
-                            className="mb-1.5 block text-xs font-semibold text-gray-700"
-                        >
-                            Exact Street / Road *
-                        </label>
-                        <input
-                            id="location-street"
-                            type="text"
-                            value={streetAddress}
-                            onChange={(e) => setStreetAddress(e.target.value)}
-                            placeholder="e.g. West High Court Road, Dharampeth"
-                            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-                        />
-                    </div>
-
-                    <div>
-                        <label
-                            htmlFor="location-landmark"
-                            className="mb-1.5 block text-xs font-semibold text-gray-700"
-                        >
-                            Nearby Landmark (Optional)
-                        </label>
-                        <input
-                            id="location-landmark"
-                            type="text"
-                            value={landmark}
-                            onChange={(e) => setLandmark(e.target.value)}
-                            placeholder="e.g. Opposite Metro Station Gate 2"
-                            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-                        />
-                    </div>
-                </div>
-            )}
+                )}
 
             {error && (
-                <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                <p
+                    role="alert"
+                    className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                >
                     {error}
                 </p>
             )}

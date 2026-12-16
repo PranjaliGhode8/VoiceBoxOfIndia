@@ -223,6 +223,7 @@ export async function POST(request: Request) {
         const streetAddress = cleanString(payload.streetAddress);
         const landmark = cleanString(payload.landmark);
         const detectedAddress = cleanString(payload.detectedAddress);
+        const placeId = cleanString(payload.placeId);
         const rawLocationSource = cleanString(payload.locationSource);
         const isManualLocality = payload.isManualLocality === true;
         const rawImageUrl = cleanString(payload.imageUrl);
@@ -270,12 +271,19 @@ export async function POST(request: Request) {
                     { status: 400 }
                 );
             }
-            if (!streetAddress && !detectedAddress && !areaName) {
+            if (
+                !placeId ||
+                !detectedAddress ||
+                payload.latitude === null ||
+                payload.latitude === undefined ||
+                payload.longitude === null ||
+                payload.longitude === undefined
+            ) {
                 return NextResponse.json(
                     {
                         success: false,
                         message:
-                            "Exact address is compulsory to raise a complaint or public concern.",
+                            "A verified map location selected from Google Places Autocomplete is required.",
                     },
                     { status: 400 }
                 );

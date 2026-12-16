@@ -24,6 +24,7 @@ type SelectedLocation = {
     localBodyCode: string | null;
     localBodyName: string | null;
     villageCode: string | null;
+    placeId: string | null;
     pinCode: string | null;
     localityName: string | null;
     areaName: string | null;
@@ -61,6 +62,7 @@ const emptyLocation: SelectedLocation = {
     localBodyCode: null,
     localBodyName: null,
     villageCode: null,
+    placeId: null,
     pinCode: null,
     localityName: null,
     areaName: null,
@@ -219,22 +221,21 @@ export default function SubmitPostForm() {
             setError("Please upload a picture of the issue or location.");
             return;
         }
-        if (!location.stateCode || !location.districtCode) {
+        if (
+            !location.placeId ||
+            !location.detectedAddress ||
+            location.latitude === null ||
+            location.longitude === null
+        ) {
             setError(
-                "Please search and select an exact address (or select your State/UT and District)."
+                "Please select a valid address from the Google Places dropdown to verify its map location."
             );
             return;
         }
-        if (
-            !location.streetAddress &&
-            !location.detectedAddress &&
-            !location.areaName
-        ) {
-            setError("Please search and select the exact address for this issue.");
-            return;
-        }
-        if (location.pinCode && !/^\d{6}$/.test(location.pinCode)) {
-            setError("PIN code must be a valid 6-digit Indian PIN code.");
+        if (!location.stateCode || !location.districtCode) {
+            setError(
+                "Please confirm the State/UT and District for your selected location."
+            );
             return;
         }
         if (!confirmed) {
@@ -260,6 +261,7 @@ export default function SubmitPostForm() {
                     subdistrictCode: location.subdistrictCode,
                     localBodyCode: location.localBodyCode,
                     villageCode: location.villageCode,
+                    placeId: location.placeId,
                     pinCode: location.pinCode,
                     localityName: location.localityName,
                     areaName: location.areaName,
