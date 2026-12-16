@@ -42,11 +42,20 @@ export async function GET(request: Request) {
         const page = Number(searchParams.get("page") ?? "1");
         const limit = Number(searchParams.get("limit") ?? "12");
 
+        const rawTypes = searchParams.get("types");
+        const types = rawTypes
+            ? rawTypes
+                  .split(",")
+                  .map((t) => t.trim())
+                  .filter(Boolean)
+            : null;
+
         const result = await getPublishedPosts({
             page: Number.isFinite(page) ? page : 1,
             limit: Number.isFinite(limit) ? limit : 12,
             q: searchParams.get("q"),
             type: searchParams.get("type"),
+            types,
             category: searchParams.get("category"),
             stateCode: searchParams.get("stateCode"),
             districtCode: searchParams.get("districtCode"),

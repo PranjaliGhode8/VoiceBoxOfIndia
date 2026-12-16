@@ -58,6 +58,7 @@ export type PostFeedFilters = {
     limit?: number;
     q?: string | null;
     type?: string | null;
+    types?: string[] | null;
     category?: string | null;
     stateCode?: string | null;
     districtCode?: string | null;
@@ -91,6 +92,11 @@ export async function getPublishedPosts(filters: PostFeedFilters) {
 
     if (filters.type && allowedTypes.has(filters.type)) {
         where.type = filters.type as PostTypeValue;
+    } else if (filters.types && filters.types.length > 0) {
+        const validTypes = filters.types.filter((t) => allowedTypes.has(t));
+        if (validTypes.length > 0) {
+            where.type = { in: validTypes as PostTypeValue[] };
+        }
     }
 
     if (filters.category && allowedCategories.has(filters.category)) {

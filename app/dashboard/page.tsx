@@ -25,7 +25,11 @@ async function InstagramFeed() {
         );
     }
 
-    const feed = await getPublishedPosts({ page: 1, limit: 20 });
+    const feed = await getPublishedPosts({
+        page: 1,
+        limit: 20,
+        types: ["COMPLAINT", "PUBLIC_CONCERN"],
+    });
 
     return (
         <DashboardFeedClient

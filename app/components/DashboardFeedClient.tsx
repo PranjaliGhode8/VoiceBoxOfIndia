@@ -121,6 +121,7 @@ export default function DashboardFeedClient({
             params.set("page", String(nextPage));
             params.set("limit", "20");
             params.set("sort", nextSort);
+            params.set("types", "COMPLAINT,PUBLIC_CONCERN");
             if (nextCategory) {
                 params.set("category", nextCategory);
             }

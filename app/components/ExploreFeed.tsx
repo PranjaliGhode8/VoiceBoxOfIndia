@@ -6,7 +6,6 @@ import {
     DESCRIPTION_MAX_LENGTH,
     DESCRIPTION_MIN_LENGTH,
     POST_CATEGORIES,
-    POST_TYPES,
     POST_TYPE_LABELS,
     RESOLUTION_STATUS_LABELS,
     TITLE_MAX_LENGTH,
@@ -84,6 +83,7 @@ export default function ExploreFeed() {
     const [stateCode, setStateCode] = useState("");
     const [districtCode, setDistrictCode] = useState("");
     const [page, setPage] = useState(1);
+    const [refreshKey, setRefreshKey] = useState(0);
 
     const [loading, setLoading] = useState(true);
     const [aiSearching, setAiSearching] = useState(false);
@@ -166,7 +166,11 @@ export default function ExploreFeed() {
             params.set("page", String(page));
             params.set("limit", "12");
             if (q) params.set("q", q);
-            if (type) params.set("type", type);
+            if (type) {
+                params.set("type", type);
+            } else {
+                params.set("types", "SUGGESTION,APPRECIATION");
+            }
             if (category) params.set("category", category);
             if (stateCode) params.set("stateCode", stateCode);
             if (districtCode) params.set("districtCode", districtCode);
@@ -211,7 +215,7 @@ export default function ExploreFeed() {
         return () => {
             cancelled = true;
         };
-    }, [page, q, type, category, stateCode, districtCode]);
+    }, [page, q, type, category, stateCode, districtCode, refreshKey]);
 
     async function handleQuickPost(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
@@ -268,6 +272,7 @@ export default function ExploreFeed() {
                 `Submitted (ID: ${json.data.id})! Your post is now live in the public timeline.`
             );
             setPage(1);
+            setRefreshKey((k) => k + 1);
         } catch {
             setComposeError("Network error while sharing your post.");
         } finally {
@@ -496,8 +501,8 @@ export default function ExploreFeed() {
                         aria-label="Filter by post type"
                         className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
                     >
-                        <option value="">All Types</option>
-                        {POST_TYPES.map((item) => (
+                        <option value="">All Voices</option>
+                        {QUICK_POST_TYPES.map((item) => (
                             <option key={item.value} value={item.value}>
                                 {item.label}
                             </option>
