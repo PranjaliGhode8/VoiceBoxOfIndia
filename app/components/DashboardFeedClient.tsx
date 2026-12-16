@@ -1,12 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PublicPostSummary } from "../lib/posts";
 import {
     POST_CATEGORIES,
     RESOLUTION_STATUS_LABELS,
 } from "../lib/constants";
+
+type LocationOption = {
+    code: string;
+    name: string;
+};
 
 type DashboardFeedClientProps = {
     initialPosts: PublicPostSummary[];
@@ -85,6 +90,11 @@ export default function DashboardFeedClient({
     const [total, setTotal] = useState<number>(initialTotal);
     const [selectedCategory, setSelectedCategory] = useState<string>("");
     const [sort, setSort] = useState<"newest" | "supported">("newest");
+    const [areaQuery, setAreaQuery] = useState<string>("");
+    const [states, setStates] = useState<LocationOption[]>([]);
+    const [districts, setDistricts] = useState<LocationOption[]>([]);
+    const [stateCode, setStateCode] = useState<string>("");
+    const [districtCode, setDistrictCode] = useState<string>("");
     const [loading, setLoading] = useState<boolean>(false);
     const [loadingMore, setLoadingMore] = useState<boolean>(false);
     const [page, setPage] = useState<number>(1);
@@ -103,11 +113,57 @@ export default function DashboardFeedClient({
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
 
+    useEffect(() => {
+        let cancelled = false;
+        async function loadStates() {
+            try {
+                const res = await fetch("/api/locations/states");
+                if (!res.ok) return;
+                const json = await res.json();
+                if (!cancelled && Array.isArray(json.data)) {
+                    setStates(json.data);
+                }
+            } catch {
+                // Non-blocking
+            }
+        }
+        loadStates();
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!stateCode) return;
+        let cancelled = false;
+        async function loadDistricts() {
+            try {
+                const res = await fetch(
+                    `/api/locations/districts?stateCode=${encodeURIComponent(stateCode)}`
+                );
+                if (!res.ok) return;
+                const json = await res.json();
+                if (!cancelled && Array.isArray(json.data)) {
+                    setDistricts(json.data);
+                }
+            } catch {
+                // Non-blocking
+            }
+        }
+        loadDistricts();
+        return () => {
+            cancelled = true;
+        };
+    }, [stateCode]);
+
     async function fetchFeed(
         nextCategory: string,
         nextSort: "newest" | "supported",
         nextPage: number,
-        append: boolean
+        append: boolean,
+        nextQ = areaQuery,
+        nextState = stateCode,
+        nextDistrict = districtCode
     ) {
         if (append) {
             setLoadingMore(true);
@@ -124,6 +180,15 @@ export default function DashboardFeedClient({
             params.set("types", "COMPLAINT,PUBLIC_CONCERN");
             if (nextCategory) {
                 params.set("category", nextCategory);
+            }
+            if (nextQ.trim()) {
+                params.set("q", nextQ.trim());
+            }
+            if (nextState) {
+                params.set("stateCode", nextState);
+            }
+            if (nextDistrict) {
+                params.set("districtCode", nextDistrict);
             }
 
             const res = await fetch(`/api/posts?${params.toString()}`);
@@ -157,6 +222,20 @@ export default function DashboardFeedClient({
     function handleSortChange(nextSort: "newest" | "supported") {
         setSort(nextSort);
         void fetchFeed(selectedCategory, nextSort, 1, false);
+    }
+
+    function handleLocationSearchSubmit(e: React.FormEvent<HTMLFormElement>) {
+        e.preventDefault();
+        void fetchFeed(selectedCategory, sort, 1, false);
+    }
+
+    function handleResetLocationFilters() {
+        setAreaQuery("");
+        setStateCode("");
+        setDistrictCode("");
+        setDistricts([]);
+        setSelectedCategory("");
+        void fetchFeed("", sort, 1, false, "", "", "");
     }
 
     async function handleSupport(postId: string) {
@@ -291,8 +370,81 @@ export default function DashboardFeedClient({
 
     return (
         <div className="space-y-5">
-            {/* Filter Pills + Sort + Left-Corner Feed Count */}
+            {/* Location Discovery + Filter Pills + Sort + Left-Corner Feed Count */}
             <div className="space-y-3">
+                <form
+                    onSubmit={handleLocationSearchSubmit}
+                    className="grid grid-cols-1 gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-xs sm:grid-cols-12"
+                >
+                    <input
+                        type="search"
+                        value={areaQuery}
+                        onChange={(e) => setAreaQuery(e.target.value)}
+                        placeholder="Search area, street, PIN, or issue..."
+                        aria-label="Search by area, street, PIN, or issue"
+                        className="rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 text-xs text-gray-900 focus:border-green-700 focus:bg-white focus:outline-none sm:col-span-5"
+                    />
+                    <select
+                        value={stateCode}
+                        onChange={(e) => {
+                            const nextState = e.target.value;
+                            setStateCode(nextState);
+                            setDistrictCode("");
+                            setDistricts([]);
+                            void fetchFeed(
+                                selectedCategory,
+                                sort,
+                                1,
+                                false,
+                                areaQuery,
+                                nextState,
+                                ""
+                            );
+                        }}
+                        aria-label="Filter by state"
+                        className="rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-800 sm:col-span-3"
+                    >
+                        <option value="">All States</option>
+                        {states.map((s) => (
+                            <option key={s.code} value={s.code}>
+                                {s.name}
+                            </option>
+                        ))}
+                    </select>
+                    <select
+                        value={districtCode}
+                        onChange={(e) => {
+                            const nextDistrict = e.target.value;
+                            setDistrictCode(nextDistrict);
+                            void fetchFeed(
+                                selectedCategory,
+                                sort,
+                                1,
+                                false,
+                                areaQuery,
+                                stateCode,
+                                nextDistrict
+                            );
+                        }}
+                        disabled={!stateCode}
+                        aria-label="Filter by city or district"
+                        className="rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-800 disabled:bg-gray-100 sm:col-span-3"
+                    >
+                        <option value="">All Cities / Districts</option>
+                        {districts.map((d) => (
+                            <option key={d.code} value={d.code}>
+                                {d.name}
+                            </option>
+                        ))}
+                    </select>
+                    <button
+                        type="submit"
+                        className="rounded-lg bg-green-800 px-3 py-2 text-xs font-semibold text-white hover:bg-green-900 sm:col-span-1"
+                    >
+                        Go
+                    </button>
+                </form>
+
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-2">
                         {CATEGORY_PILLS.map((pill) => {
@@ -334,12 +486,22 @@ export default function DashboardFeedClient({
                     </div>
                 </div>
 
-                {/* Left-corner Feed Count */}
-                <div className="flex items-center justify-start">
+                {/* Left-corner Feed Count + Clear Filters */}
+                <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3.5 py-1 text-xs font-semibold text-gray-700 shadow-xs">
                         <span className="h-2 w-2 rounded-full bg-green-700" />
                         Feed Count: {total}
                     </span>
+
+                    {(areaQuery || stateCode || districtCode || selectedCategory) && (
+                        <button
+                            type="button"
+                            onClick={handleResetLocationFilters}
+                            className="text-xs font-semibold text-green-800 hover:underline"
+                        >
+                            Clear filters
+                        </button>
+                    )}
                 </div>
             </div>
 

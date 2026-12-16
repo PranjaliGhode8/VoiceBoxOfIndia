@@ -89,7 +89,12 @@ export async function getPublishedPosts(
         where.OR = [
             { title: { contains: q, mode: "insensitive" } },
             { description: { contains: q, mode: "insensitive" } },
+            { areaName: { contains: q, mode: "insensitive" } },
+            { localityName: { contains: q, mode: "insensitive" } },
+            { streetAddress: { contains: q, mode: "insensitive" } },
             { districtName: { contains: q, mode: "insensitive" } },
+            { stateName: { contains: q, mode: "insensitive" } },
+            { pinCode: { contains: q, mode: "insensitive" } },
             { localBodyName: { contains: q, mode: "insensitive" } },
         ];
     }

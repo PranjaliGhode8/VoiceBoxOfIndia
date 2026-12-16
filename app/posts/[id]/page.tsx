@@ -44,6 +44,25 @@ async function PostDetailContent({
         post.pinCode ? `PIN ${post.pinCode}` : null,
     ].filter(Boolean);
 
+    const mapsUrl =
+        post.latitude !== null && post.longitude !== null
+            ? `https://www.google.com/maps/search/?api=1&query=${post.latitude},${post.longitude}`
+            : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                  locationParts.join(", ")
+              )}`;
+
+    const statusSteps = [
+        { key: "NOT_ASSESSED", label: "Reported" },
+        { key: "OPEN", label: "Open" },
+        { key: "IN_PROGRESS", label: "In Progress" },
+        { key: "REFERRED", label: "Referred" },
+        { key: "RESOLVED", label: "Resolved" },
+    ] as const;
+    const activeStepIndex = Math.max(
+        0,
+        statusSteps.findIndex((s) => s.key === post.resolutionStatus)
+    );
+
     return (
         <div className="space-y-6">
             <article className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8 space-y-6">
@@ -87,6 +106,52 @@ async function PostDetailContent({
                     }
                 />
 
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-xs sm:text-sm">
+                    <span className="font-medium text-gray-800">
+                        {locationParts.join(", ")}
+                    </span>
+                    <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1 font-semibold text-green-800 hover:underline"
+                    >
+                        View on Google Maps &#8599;
+                    </a>
+                </div>
+
+                {/* Transparent Status Tracker */}
+                <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                        Transparent Status Tracking
+                    </p>
+                    <div className="grid grid-cols-5 gap-1.5 pt-1">
+                        {statusSteps.map((step, idx) => {
+                            const reached = idx <= activeStepIndex;
+                            return (
+                                <div key={step.key} className="space-y-1">
+                                    <div
+                                        className={`h-1.5 rounded-full ${
+                                            reached
+                                                ? "bg-green-700"
+                                                : "bg-gray-200"
+                                        }`}
+                                    />
+                                    <p
+                                        className={`text-[11px] font-medium ${
+                                            reached
+                                                ? "text-green-900"
+                                                : "text-gray-400"
+                                        }`}
+                                    >
+                                        {step.label}
+                                    </p>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+
                 <div className="border-t border-gray-200 pt-5 text-xs text-gray-500 space-y-1">
                     <p>Reference ID: {post.id}</p>
                     <p>
@@ -117,12 +182,18 @@ export default function PostDetailPage({
             <Navbar />
 
             <div className="mx-auto max-w-4xl px-5 py-10 space-y-6">
-                <div>
+                <div className="flex items-center gap-4">
                     <Link
-                        href="/explore"
+                        href="/dashboard"
                         className="text-sm font-medium text-green-800 hover:underline"
                     >
-                        &larr; Back to Explore
+                        &larr; Back to Community Feed
+                    </Link>
+                    <Link
+                        href="/explore"
+                        className="text-sm font-medium text-gray-600 hover:text-green-800 hover:underline"
+                    >
+                        Explore Voices
                     </Link>
                 </div>
 
