@@ -17,7 +17,7 @@ export default function AboutPage() {
                         insight.
                     </h1>
                     <p className="text-base leading-7 text-gray-600">
-                        Awaaz India is an independent civic engagement platform
+                        Voice Box of India is an independent civic engagement platform
                         where citizens across India can report local problems,
                         propose improvements, highlight public concerns, and
                         appreciate positive changes in their communities.
@@ -30,7 +30,7 @@ export default function AboutPage() {
                     </h2>
                     <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-gray-700">
                         <li>
-                            Awaaz India is <strong>not</strong> an official
+                            Voice Box of India is <strong>not</strong> an official
                             government portal and does not automatically forward
                             complaints to government authorities.
                         </li>

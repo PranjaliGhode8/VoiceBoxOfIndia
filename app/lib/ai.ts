@@ -146,7 +146,7 @@ export async function analyzePostWithOllama(input: {
     ).replace(/\/+$/, "");
     const model = process.env.OLLAMA_MODEL?.trim() || "llama3.2";
 
-    const systemPrompt = `You are a civic moderation and classification assistant for Awaaz India, an independent citizen feedback platform.
+    const systemPrompt = `You are a civic moderation and classification assistant for Voice Box of India, an independent citizen feedback platform.
 Analyze the citizen post and return ONLY valid JSON matching this exact schema:
 {
   "suggestedType": "COMPLAINT" | "SUGGESTION" | "APPRECIATION" | "PUBLIC_CONCERN",

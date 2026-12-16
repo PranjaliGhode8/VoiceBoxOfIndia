@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-    title: "Awaaz India | Every Voice Matters",
+    title: "Voice Box of India | Every Voice Matters",
     description:
         "A platform where citizens can share concerns, suggestions and ideas to improve India.",
 };

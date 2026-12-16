@@ -155,8 +155,8 @@ async function PostDetailContent({
                 <div className="border-t border-gray-200 pt-5 text-xs text-gray-500 space-y-1">
                     <p>Reference ID: {post.id}</p>
                     <p>
-                        Note: Awaaz India is an independent citizen platform.
-                        Submissions reflect citizen-reported experiences and are not
+                        Note: Voice Box of India is an independent citizen
+                        platform. Submissions reflect citizen-reported experiences and are not
                         verified official records.
                     </p>
                 </div>

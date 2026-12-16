@@ -24,7 +24,7 @@ export default function TermsOfUsePage() {
                         1. Independent Platform
                     </h2>
                     <p>
-                        Awaaz India is an independent civic platform and is not
+                        Voice Box of India is an independent civic platform and is not
                         affiliated with any government body. Submitting a post
                         does not constitute an official legal or government
                         complaint.

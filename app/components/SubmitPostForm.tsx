@@ -312,8 +312,8 @@ export default function SubmitPostForm() {
                         <span className="font-semibold text-green-800">
                             Published
                         </span>{" "}
-                        on the Citizen Photo Feed. Awaaz India is an independent
-                        citizen platform and does not automatically forward
+                        on the Citizen Photo Feed. Voice Box of India is an
+                        independent citizen platform and does not automatically forward
                         submissions to government authorities.
                     </p>
                 </div>

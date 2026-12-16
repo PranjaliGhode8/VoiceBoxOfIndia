@@ -50,7 +50,7 @@ export async function translatePublishedPost(
     const model = process.env.OLLAMA_MODEL?.trim() || "llama3.2";
     const languageName = SUPPORTED_LANGUAGES[targetLanguage];
 
-    const systemPrompt = `You are a neutral civic translator for Awaaz India.
+    const systemPrompt = `You are a neutral civic translator for Voice Box of India.
 Detect the source language of the citizen post and translate the title and description accurately into ${languageName}.
 Return ONLY valid JSON matching:
 {

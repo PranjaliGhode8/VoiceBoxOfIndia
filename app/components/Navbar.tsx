@@ -97,10 +97,10 @@ export default function Navbar() {
                     onClick={() => setMenuOpen(false)}
                 >
                     <span className="text-xl font-bold text-green-800 sm:text-2xl">
-                        Awaaz
+                        Voice Box
                     </span>
                     <span className="text-xl font-light text-gray-700 sm:text-2xl">
-                        India
+                        of India
                     </span>
                 </Link>
 

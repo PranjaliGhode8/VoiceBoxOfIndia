@@ -211,7 +211,7 @@ export default function Home() {
                     <RecentCommunityHighlights />
                 </Suspense>
 
-                {/* How Awaaz India Works */}
+                {/* How Voice Box of India Works */}
                 <section className="border-t border-gray-200 bg-white py-14">
                     <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-8">
                         <div>
@@ -219,7 +219,7 @@ export default function Home() {
                                 Simple &amp; Transparent
                             </p>
                             <h2 className="mt-1 text-2xl font-bold text-gray-900">
-                                How Awaaz India Works
+                                How Voice Box of India Works
                             </h2>
                         </div>
 
@@ -271,11 +271,11 @@ export default function Home() {
                         </div>
 
                         <div className="rounded-2xl border border-green-200 bg-green-50/70 p-5 text-xs leading-relaxed text-green-950 sm:text-sm">
-                            <strong>Transparency Note:</strong> Awaaz India is
-                            an independent citizen-engagement platform, not an
-                            official government portal. Citizen reports reflect
-                            community observations and are presented openly with
-                            clear status labels.
+                            <strong>Transparency Note:</strong> Voice Box of
+                            India is an independent citizen-engagement platform,
+                            not an official government portal. Citizen reports
+                            reflect community observations and are presented
+                            openly with clear status labels.
                         </div>
                     </div>
                 </section>
