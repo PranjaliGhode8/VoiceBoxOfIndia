@@ -104,6 +104,7 @@ model Post {
   isManualLocality Boolean         @default(false)
 
   // Review and resolution
+  authorToken      String?          @db.VarChar(128)
   moderationStatus ModerationStatus @default(PENDING_REVIEW)
   resolutionStatus ResolutionStatus @default(NOT_ASSESSED)
 

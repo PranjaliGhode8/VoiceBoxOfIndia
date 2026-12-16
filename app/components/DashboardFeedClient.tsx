@@ -519,53 +519,62 @@ export default function DashboardFeedClient({
                                         </button>
                                     </div>
 
-                                    <div className="flex items-center gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => startEdit(post)}
-                                            className="rounded-md border border-gray-200 px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-100"
-                                        >
-                                            Edit
-                                        </button>
-                                        {confirmDeleteId === post.id ? (
-                                            <div className="flex items-center gap-1.5">
-                                                <button
-                                                    type="button"
-                                                    disabled={
-                                                        deletingId === post.id
-                                                    }
-                                                    onClick={() =>
-                                                        handleDelete(post.id)
-                                                    }
-                                                    className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
-                                                >
-                                                    {deletingId === post.id
-                                                        ? "Deleting..."
-                                                        : "Confirm"}
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setConfirmDeleteId(null)
-                                                    }
-                                                    className="rounded-md border border-gray-200 px-2 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-100"
-                                                >
-                                                    Cancel
-                                                </button>
-                                            </div>
-                                        ) : (
+                                    {post.canManage && (
+                                        <div className="flex items-center gap-2">
                                             <button
                                                 type="button"
-                                                onClick={() => {
-                                                    setEditingId(null);
-                                                    setConfirmDeleteId(post.id);
-                                                }}
-                                                className="rounded-md border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+                                                onClick={() => startEdit(post)}
+                                                className="rounded-md border border-gray-200 px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-100"
                                             >
-                                                Delete
+                                                Edit
                                             </button>
-                                        )}
-                                    </div>
+                                            {confirmDeleteId === post.id ? (
+                                                <div className="flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        disabled={
+                                                            deletingId ===
+                                                            post.id
+                                                        }
+                                                        onClick={() =>
+                                                            handleDelete(
+                                                                post.id
+                                                            )
+                                                        }
+                                                        className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                                                    >
+                                                        {deletingId === post.id
+                                                            ? "Deleting..."
+                                                            : "Confirm"}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setConfirmDeleteId(
+                                                                null
+                                                            )
+                                                        }
+                                                        className="rounded-md border border-gray-200 px-2 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-100"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setEditingId(null);
+                                                        setConfirmDeleteId(
+                                                            post.id
+                                                        );
+                                                    }}
+                                                    className="rounded-md border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+                                                >
+                                                    Delete
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Inline Edit Form or Description */}

@@ -5,6 +5,7 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import DashboardFeedClient from "../components/DashboardFeedClient";
 import { getPublishedPosts } from "../lib/posts";
+import { getExistingVoterToken } from "../lib/voter";
 
 async function InstagramFeed() {
     await connection();
@@ -25,11 +26,15 @@ async function InstagramFeed() {
         );
     }
 
-    const feed = await getPublishedPosts({
-        page: 1,
-        limit: 20,
-        types: ["COMPLAINT", "PUBLIC_CONCERN"],
-    });
+    const viewerToken = await getExistingVoterToken();
+    const feed = await getPublishedPosts(
+        {
+            page: 1,
+            limit: 20,
+            types: ["COMPLAINT", "PUBLIC_CONCERN"],
+        },
+        viewerToken
+    );
 
     return (
         <DashboardFeedClient

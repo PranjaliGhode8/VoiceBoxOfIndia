@@ -3,6 +3,11 @@ import { prisma } from "../../lib/prisma";
 import { getPublishedPosts } from "../../lib/posts";
 import { checkRateLimit, getClientKey } from "../../lib/rate-limit";
 import {
+    attachVoterCookie,
+    getExistingVoterToken,
+    getOrCreateVoterToken,
+} from "../../lib/voter";
+import {
     DESCRIPTION_MAX_LENGTH,
     DESCRIPTION_MIN_LENGTH,
     POST_CATEGORIES,
@@ -50,18 +55,22 @@ export async function GET(request: Request) {
                   .filter(Boolean)
             : null;
 
-        const result = await getPublishedPosts({
-            page: Number.isFinite(page) ? page : 1,
-            limit: Number.isFinite(limit) ? limit : 12,
-            q: searchParams.get("q"),
-            type: searchParams.get("type"),
-            types,
-            category: searchParams.get("category"),
-            stateCode: searchParams.get("stateCode"),
-            districtCode: searchParams.get("districtCode"),
-            settlementType: searchParams.get("settlementType"),
-            sort: searchParams.get("sort"),
-        });
+        const viewerToken = await getExistingVoterToken();
+        const result = await getPublishedPosts(
+            {
+                page: Number.isFinite(page) ? page : 1,
+                limit: Number.isFinite(limit) ? limit : 12,
+                q: searchParams.get("q"),
+                type: searchParams.get("type"),
+                types,
+                category: searchParams.get("category"),
+                stateCode: searchParams.get("stateCode"),
+                districtCode: searchParams.get("districtCode"),
+                settlementType: searchParams.get("settlementType"),
+                sort: searchParams.get("sort"),
+            },
+            viewerToken
+        );
 
         return NextResponse.json({
             success: true,
@@ -399,6 +408,8 @@ export async function POST(request: Request) {
         }
 
         const loc = locationResult.data;
+        const { token: authorToken, isNew: isNewAuthorToken } =
+            await getOrCreateVoterToken();
 
         const post = await prisma.post.create({
             data: {
@@ -434,12 +445,13 @@ export async function POST(request: Request) {
                     ? (rawLocationSource as LocationSource)
                     : null,
                 isManualLocality,
+                authorToken,
                 moderationStatus: "PUBLISHED",
                 publishedAt: new Date(),
             },
         });
 
-        return NextResponse.json(
+        const response = NextResponse.json(
             {
                 success: true,
                 message: "Your post has been submitted successfully.",
@@ -457,6 +469,10 @@ export async function POST(request: Request) {
             },
             { status: 201 }
         );
+        if (isNewAuthorToken) {
+            attachVoterCookie(response, authorToken);
+        }
+        return response;
     } catch (error) {
         console.error("POST /api/posts error:", error);
 

@@ -38,6 +38,7 @@ export type PublicPostSummary = {
     resolutionStatus: string;
     supportCount: number;
     commentCount: number;
+    canManage: boolean;
     createdAt: string;
     publishedAt: string | null;
 };
@@ -71,7 +72,10 @@ function buildPreview(text: string, maxLength = 180): string {
     return `${text.slice(0, maxLength).trimEnd()}...`;
 }
 
-export async function getPublishedPosts(filters: PostFeedFilters) {
+export async function getPublishedPosts(
+    filters: PostFeedFilters,
+    viewerToken?: string | null
+) {
     const page = Math.max(1, Number(filters.page) || 1);
     const limit = Math.min(24, Math.max(1, Number(filters.limit) || 12));
     const skip = (page - 1) * limit;
@@ -158,6 +162,7 @@ export async function getPublishedPosts(filters: PostFeedFilters) {
                 longitude: true,
                 moderationStatus: true,
                 resolutionStatus: true,
+                authorToken: true,
                 createdAt: true,
                 publishedAt: true,
                 _count: {
@@ -198,6 +203,11 @@ export async function getPublishedPosts(filters: PostFeedFilters) {
         resolutionStatus: post.resolutionStatus,
         supportCount: post._count.votes,
         commentCount: post._count.comments,
+        canManage: Boolean(
+            viewerToken &&
+                post.authorToken &&
+                post.authorToken === viewerToken
+        ),
         createdAt: post.createdAt.toISOString(),
         publishedAt: post.publishedAt ? post.publishedAt.toISOString() : null,
     }));
@@ -214,7 +224,8 @@ export async function getPublishedPosts(filters: PostFeedFilters) {
 }
 
 export async function getPublishedPostById(
-    id: string
+    id: string,
+    viewerToken?: string | null
 ): Promise<PublicPostDetail | null> {
     const post = await prisma.post.findFirst({
         where: {
@@ -267,6 +278,11 @@ export async function getPublishedPostById(
         resolutionStatus: post.resolutionStatus,
         supportCount: post._count.votes,
         commentCount: post._count.comments,
+        canManage: Boolean(
+            viewerToken &&
+                post.authorToken &&
+                post.authorToken === viewerToken
+        ),
         createdAt: post.createdAt.toISOString(),
         updatedAt: post.updatedAt.toISOString(),
         publishedAt: post.publishedAt ? post.publishedAt.toISOString() : null,

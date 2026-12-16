@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "../../../lib/prisma";
 import { getPublishedPostById } from "../../../lib/posts";
+import { getExistingVoterToken } from "../../../lib/voter";
 import {
     DESCRIPTION_MAX_LENGTH,
     DESCRIPTION_MIN_LENGTH,
@@ -78,15 +79,31 @@ export async function PATCH(
             );
         }
 
+        const callerToken = await getExistingVoterToken();
         const existing = await prisma.post.findUnique({
             where: { id: cleanId },
-            select: { id: true },
+            select: { id: true, authorToken: true },
         });
 
         if (!existing) {
             return NextResponse.json(
                 { success: false, message: "Post not found." },
                 { status: 404 }
+            );
+        }
+
+        if (
+            !callerToken ||
+            !existing.authorToken ||
+            existing.authorToken !== callerToken
+        ) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message:
+                        "Only the person who posted this feed can edit or delete it.",
+                },
+                { status: 403 }
             );
         }
 
@@ -195,15 +212,31 @@ export async function DELETE(
             );
         }
 
+        const callerToken = await getExistingVoterToken();
         const existing = await prisma.post.findUnique({
             where: { id: cleanId },
-            select: { id: true },
+            select: { id: true, authorToken: true },
         });
 
         if (!existing) {
             return NextResponse.json(
                 { success: false, message: "Post not found." },
                 { status: 404 }
+            );
+        }
+
+        if (
+            !callerToken ||
+            !existing.authorToken ||
+            existing.authorToken !== callerToken
+        ) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message:
+                        "Only the person who posted this feed can edit or delete it.",
+                },
+                { status: 403 }
             );
         }
 
