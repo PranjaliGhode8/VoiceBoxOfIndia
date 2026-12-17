@@ -75,11 +75,34 @@ function buildGoogleMapsUrl(post: PublicPostSummary, locationText: string): stri
     )}`;
 }
 
-function getDisplayStatus(resolutionStatus: string): string {
-    if (resolutionStatus === "NOT_ASSESSED") {
-        return "Reported";
+function getStatusBadgeStyle(resolutionStatus: string): {
+    label: string;
+    pillClass: string;
+    dotClass: string;
+} {
+    if (resolutionStatus === "RESOLVED" || resolutionStatus === "CLOSED") {
+        return {
+            label: RESOLUTION_STATUS_LABELS[resolutionStatus] ?? resolutionStatus,
+            pillClass: "bg-emerald-50 text-emerald-900 border border-emerald-200/80",
+            dotClass: "bg-emerald-600",
+        };
     }
-    return RESOLUTION_STATUS_LABELS[resolutionStatus] ?? resolutionStatus;
+    if (resolutionStatus === "IN_PROGRESS" || resolutionStatus === "REFERRED") {
+        return {
+            label: RESOLUTION_STATUS_LABELS[resolutionStatus] ?? resolutionStatus,
+            pillClass: "bg-blue-50 text-blue-900 border border-blue-200/80",
+            dotClass: "bg-blue-600",
+        };
+    }
+    return {
+        label:
+            resolutionStatus === "NOT_ASSESSED"
+                ? "Reported"
+                : (RESOLUTION_STATUS_LABELS[resolutionStatus] ??
+                  resolutionStatus),
+        pillClass: "bg-amber-50/90 text-amber-900 border border-amber-200/80",
+        dotClass: "bg-amber-500",
+    };
 }
 
 export default function DashboardFeedClient({
@@ -374,16 +397,32 @@ export default function DashboardFeedClient({
             <div className="space-y-3">
                 <form
                     onSubmit={handleLocationSearchSubmit}
-                    className="grid grid-cols-1 gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-xs sm:grid-cols-12"
+                    className="grid grid-cols-1 gap-2 rounded-2xl border border-gray-200/90 bg-white p-3 shadow-xs sm:grid-cols-12"
                 >
-                    <input
-                        type="search"
-                        value={areaQuery}
-                        onChange={(e) => setAreaQuery(e.target.value)}
-                        placeholder="Search area, street, PIN, or issue..."
-                        aria-label="Search by area, street, PIN, or issue"
-                        className="rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 text-xs text-gray-900 focus:border-green-700 focus:bg-white focus:outline-none sm:col-span-5"
-                    />
+                    <div className="relative sm:col-span-5">
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400"
+                        >
+                            <circle cx="11" cy="11" r="7" />
+                            <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                d="m20 20-3.5-3.5"
+                            />
+                        </svg>
+                        <input
+                            type="search"
+                            value={areaQuery}
+                            onChange={(e) => setAreaQuery(e.target.value)}
+                            placeholder="Search area, street, PIN, or issue..."
+                            aria-label="Search by area, street, PIN, or issue"
+                            className="w-full rounded-xl border border-gray-200 bg-gray-50/70 py-2 pr-3 pl-8 text-xs text-gray-900 transition focus:border-green-700 focus:bg-white focus:outline-none"
+                        />
+                    </div>
                     <select
                         value={stateCode}
                         onChange={(e) => {
@@ -402,7 +441,7 @@ export default function DashboardFeedClient({
                             );
                         }}
                         aria-label="Filter by state"
-                        className="rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-800 sm:col-span-3"
+                        className="rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-800 focus:border-green-700 focus:outline-none sm:col-span-3"
                     >
                         <option value="">All States</option>
                         {states.map((s) => (
@@ -428,7 +467,7 @@ export default function DashboardFeedClient({
                         }}
                         disabled={!stateCode}
                         aria-label="Filter by city or district"
-                        className="rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-800 disabled:bg-gray-100 sm:col-span-3"
+                        className="rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-800 focus:border-green-700 focus:outline-none disabled:bg-gray-100 sm:col-span-3"
                     >
                         <option value="">All Cities / Districts</option>
                         {districts.map((d) => (
@@ -439,14 +478,14 @@ export default function DashboardFeedClient({
                     </select>
                     <button
                         type="submit"
-                        className="rounded-lg bg-green-800 px-3 py-2 text-xs font-semibold text-white hover:bg-green-900 sm:col-span-1"
+                        className="rounded-xl bg-green-800 px-3 py-2 text-xs font-semibold text-white transition hover:bg-green-900 sm:col-span-1"
                     >
                         Go
                     </button>
                 </form>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
                         {CATEGORY_PILLS.map((pill) => {
                             const active = selectedCategory === pill.value;
                             return (
@@ -454,10 +493,10 @@ export default function DashboardFeedClient({
                                     key={pill.label}
                                     type="button"
                                     onClick={() => handleCategoryChange(pill.value)}
-                                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
                                         active
                                             ? "bg-green-900 text-white shadow-xs"
-                                            : "bg-green-100/80 text-green-900 hover:bg-green-200/80"
+                                            : "border border-green-200/70 bg-green-50/90 text-green-900 hover:bg-green-100"
                                     }`}
                                 >
                                     {pill.label}
@@ -513,8 +552,20 @@ export default function DashboardFeedClient({
 
             {loading ? (
                 <div className="space-y-5">
-                    <div className="h-96 animate-pulse rounded-2xl bg-white" />
-                    <div className="h-96 animate-pulse rounded-2xl bg-white" />
+                    {[1, 2].map((n) => (
+                        <div
+                            key={n}
+                            className="overflow-hidden rounded-2xl border border-gray-200 bg-white p-5 shadow-xs space-y-4"
+                        >
+                            <div className="flex items-center justify-between">
+                                <div className="h-4 w-24 animate-pulse rounded bg-gray-200" />
+                                <div className="h-6 w-32 animate-pulse rounded-full bg-gray-100" />
+                            </div>
+                            <div className="h-6 w-2/3 animate-pulse rounded bg-gray-200" />
+                            <div className="h-64 w-full animate-pulse rounded-xl bg-gray-100" />
+                            <div className="h-4 w-full animate-pulse rounded bg-gray-100" />
+                        </div>
+                    ))}
                 </div>
             ) : posts.length === 0 ? (
                 <section className="rounded-2xl border border-gray-200 bg-white p-10 text-center shadow-sm space-y-3">
@@ -544,10 +595,14 @@ export default function DashboardFeedClient({
                             post.publishedAt ?? post.createdAt
                         );
 
+                        const statusBadge = getStatusBadgeStyle(
+                            post.resolutionStatus
+                        );
+
                         return (
                             <article
                                 key={post.id}
-                                className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md"
+                                className="overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-xs transition-all hover:shadow-md"
                             >
                                 {/* Card Header: Date + Category + Status */}
                                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2.5 sm:px-5">
@@ -561,14 +616,16 @@ export default function DashboardFeedClient({
                                     </time>
 
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-900">
+                                        <span className="inline-flex items-center rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900">
                                             {post.category}
                                         </span>
-                                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-900">
-                                            <span className="h-2 w-2 rounded-full bg-emerald-600" />
-                                            {getDisplayStatus(
-                                                post.resolutionStatus
-                                            )}
+                                        <span
+                                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${statusBadge.pillClass}`}
+                                        >
+                                            <span
+                                                className={`h-1.5 w-1.5 rounded-full ${statusBadge.dotClass}`}
+                                            />
+                                            {statusBadge.label}
                                         </span>
                                     </div>
                                 </div>

@@ -88,6 +88,12 @@ export default function ExploreFeed() {
     const [loading, setLoading] = useState(true);
     const [aiSearching, setAiSearching] = useState(false);
     const [error, setError] = useState("");
+    const [supportedIds, setSupportedIds] = useState<Record<string, boolean>>(
+        {}
+    );
+    const [votingId, setVotingId] = useState<string | null>(null);
+    const [copiedId, setCopiedId] = useState<string | null>(null);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -330,6 +336,77 @@ export default function ExploreFeed() {
         setPage(1);
     }
 
+    async function handleToggleSupport(postId: string) {
+        if (votingId) return;
+        setVotingId(postId);
+        try {
+            const res = await fetch(`/api/posts/${postId}/vote`, {
+                method: "POST",
+            });
+            const json = await res.json();
+            if (res.ok && json.success && json.data) {
+                const { supported, supportCount } = json.data as {
+                    supported: boolean;
+                    supportCount: number;
+                };
+                setSupportedIds((prev) => ({ ...prev, [postId]: supported }));
+                setPosts((prev) =>
+                    prev.map((item) =>
+                        item.id === postId ? { ...item, supportCount } : item
+                    )
+                );
+            }
+        } catch {
+            // Keep UI responsive
+        } finally {
+            setVotingId(null);
+        }
+    }
+
+    async function handleSharePost(post: PublicPostSummary) {
+        const shareUrl = `${window.location.origin}/posts/${post.id}`;
+        try {
+            if (navigator.share) {
+                await navigator.share({
+                    title: post.title,
+                    text: post.descriptionPreview,
+                    url: shareUrl,
+                });
+                return;
+            }
+        } catch {
+            // Fall back to clipboard
+        }
+        try {
+            await navigator.clipboard.writeText(shareUrl);
+            setCopiedId(post.id);
+            setTimeout(() => {
+                setCopiedId((cur) => (cur === post.id ? null : cur));
+            }, 2000);
+        } catch {
+            // Ignore clipboard errors
+        }
+    }
+
+    async function handleDeletePost(postId: string) {
+        setDeletingId(postId);
+        try {
+            const res = await fetch(`/api/posts/${postId}`, {
+                method: "DELETE",
+            });
+            const json = await res.json();
+            if (res.ok && json.success) {
+                setPosts((prev) => prev.filter((p) => p.id !== postId));
+                setPagination((prev) => ({
+                    ...prev,
+                    total: Math.max(0, prev.total - 1),
+                }));
+            }
+        } finally {
+            setDeletingId(null);
+        }
+    }
+
     const hasActiveFilters = Boolean(
         q || type || category || stateCode || districtCode
     );
@@ -383,8 +460,11 @@ export default function ExploreFeed() {
                         onChange={(e) => setComposeBody(e.target.value)}
                         maxLength={DESCRIPTION_MAX_LENGTH}
                         placeholder="What improvement do you suggest or what positive change do you appreciate?"
-                        className="w-full rounded-lg border border-gray-300 p-3 text-sm"
+                        className="w-full rounded-xl border border-gray-200 bg-gray-50/70 p-3 text-sm transition focus:border-green-700 focus:bg-white focus:outline-none"
                     />
+                    <div className="flex justify-end text-[11px] text-gray-400">
+                        {composeBody.length}/{DESCRIPTION_MAX_LENGTH}
+                    </div>
 
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <select
@@ -460,8 +540,35 @@ export default function ExploreFeed() {
                 </form>
             </section>
 
-            {/* Search & Filters */}
-            <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm space-y-3">
+            {/* Segmented Voice Tabs + Search & Filters */}
+            <section className="rounded-2xl border border-gray-200/90 bg-white p-4 shadow-xs space-y-3">
+                <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 pb-3">
+                    {[
+                        { value: "", label: "All Voices" },
+                        { value: "SUGGESTION", label: "Suggestions" },
+                        { value: "APPRECIATION", label: "Appreciations" },
+                    ].map((tab) => {
+                        const active = type === tab.value;
+                        return (
+                            <button
+                                key={tab.label}
+                                type="button"
+                                onClick={() => {
+                                    setType(tab.value);
+                                    setPage(1);
+                                }}
+                                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                                    active
+                                        ? "bg-green-900 text-white shadow-xs"
+                                        : "bg-gray-100 text-gray-700 hover:bg-gray-200/70"
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        );
+                    })}
+                </div>
+
                 <form
                     onSubmit={handleSearchSubmit}
                     className="flex flex-col gap-2 sm:flex-row"
@@ -593,16 +700,25 @@ export default function ExploreFeed() {
                     {[1, 2, 3].map((n) => (
                         <div
                             key={n}
-                            className="h-32 animate-pulse rounded-2xl border border-gray-200 bg-white"
-                        />
+                            className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3"
+                        >
+                            <div className="flex items-center gap-3">
+                                <div className="h-10 w-10 animate-pulse rounded-full bg-gray-200" />
+                                <div className="space-y-1.5 flex-1">
+                                    <div className="h-3.5 w-40 animate-pulse rounded bg-gray-200" />
+                                    <div className="h-4 w-2/3 animate-pulse rounded bg-gray-100" />
+                                </div>
+                            </div>
+                            <div className="h-12 w-full animate-pulse rounded bg-gray-100" />
+                        </div>
                     ))}
                 </div>
             ) : posts.length === 0 ? (
                 <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-sm text-gray-500">
-                    No published posts match your filters yet.
+                    No published voices match your filters yet.
                 </div>
             ) : (
-                <div className="divide-y divide-gray-200 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+                <div className="divide-y divide-gray-200/90 overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-xs">
                     {posts.map((post) => {
                         const locationText = [
                             post.areaName ?? post.localityName,
@@ -611,43 +727,66 @@ export default function ExploreFeed() {
                         ]
                             .filter(Boolean)
                             .join(", ");
+                        const isSupported = Boolean(supportedIds[post.id]);
 
                         return (
                             <article
                                 key={post.id}
-                                className="p-4 transition hover:bg-gray-50"
+                                className="p-4 transition hover:bg-gray-50/70 sm:p-5"
                             >
                                 <div className="flex items-start gap-3">
-                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-800 text-xs font-bold text-white">
+                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-800 text-xs font-bold text-white shadow-xs">
                                         {post.stateName.slice(0, 2).toUpperCase()}
                                     </div>
 
-                                    <div className="min-w-0 flex-1 space-y-1.5">
-                                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                                            <span className="font-bold text-gray-900">
-                                                {post.category}
-                                            </span>
-                                            <span
-                                                className={`rounded-full border px-2 py-0.5 font-semibold ${
-                                                    TYPE_BADGE_STYLES[
+                                    <div className="min-w-0 flex-1 space-y-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-bold text-gray-900">
+                                                    {post.category}
+                                                </span>
+                                                <span
+                                                    className={`rounded-full border px-2 py-0.5 font-semibold ${
+                                                        TYPE_BADGE_STYLES[
+                                                            post.type
+                                                        ] ??
+                                                        "bg-gray-100 text-gray-800 border-gray-200"
+                                                    }`}
+                                                >
+                                                    {POST_TYPE_LABELS[
                                                         post.type
-                                                    ] ??
-                                                    "bg-gray-100 text-gray-800 border-gray-200"
-                                                }`}
-                                            >
-                                                {POST_TYPE_LABELS[post.type] ??
-                                                    post.type}
-                                            </span>
-                                            <span className="text-gray-400">
-                                                &bull;{" "}
-                                                {formatDate(
-                                                    post.publishedAt ??
-                                                        post.createdAt
-                                                )}
-                                            </span>
+                                                    ] ?? post.type}
+                                                </span>
+                                                <span className="text-gray-400">
+                                                    &bull;{" "}
+                                                    {formatDate(
+                                                        post.publishedAt ??
+                                                            post.createdAt
+                                                    )}
+                                                </span>
+                                            </div>
+
+                                            {post.canManage && (
+                                                <button
+                                                    type="button"
+                                                    disabled={
+                                                        deletingId === post.id
+                                                    }
+                                                    onClick={() =>
+                                                        handleDeletePost(
+                                                            post.id
+                                                        )
+                                                    }
+                                                    className="rounded-md border border-red-200 px-2 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                                                >
+                                                    {deletingId === post.id
+                                                        ? "Deleting..."
+                                                        : "Delete"}
+                                                </button>
+                                            )}
                                         </div>
 
-                                        <h3 className="text-base font-bold text-gray-900">
+                                        <h3 className="text-base font-bold leading-snug text-gray-900">
                                             <Link
                                                 href={`/posts/${post.id}`}
                                                 className="hover:text-green-800"
@@ -671,16 +810,58 @@ export default function ExploreFeed() {
                                             </Link>
                                         )}
 
-                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-gray-500">
-                                            <span>{locationText}</span>
+                                        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-gray-600">
                                             <div className="flex items-center gap-4">
-                                                <span>
-                                                    {post.supportCount} support
-                                                </span>
-                                                <span>
-                                                    {post.commentCount} replies
-                                                </span>
-                                                <span className="text-green-800 font-medium">
+                                                <button
+                                                    type="button"
+                                                    disabled={
+                                                        votingId === post.id
+                                                    }
+                                                    onClick={() =>
+                                                        handleToggleSupport(
+                                                            post.id
+                                                        )
+                                                    }
+                                                    className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-medium transition ${
+                                                        isSupported
+                                                            ? "bg-green-50 font-semibold text-green-800"
+                                                            : "hover:bg-gray-100"
+                                                    }`}
+                                                >
+                                                    <span>
+                                                        {isSupported
+                                                            ? "Supported"
+                                                            : "Support"}
+                                                    </span>
+                                                    <span>
+                                                        ({post.supportCount})
+                                                    </span>
+                                                </button>
+
+                                                <Link
+                                                    href={`/posts/${post.id}#comments`}
+                                                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-medium hover:bg-gray-100"
+                                                >
+                                                    Replies ({post.commentCount})
+                                                </Link>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleSharePost(post)
+                                                    }
+                                                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-medium hover:bg-gray-100"
+                                                >
+                                                    {copiedId === post.id
+                                                        ? "Copied!"
+                                                        : "Share"}
+                                                </button>
+                                            </div>
+
+                                            <div className="flex items-center gap-2 text-[11px] text-gray-500">
+                                                <span>{locationText}</span>
+                                                <span className="font-semibold text-green-800">
+                                                    &bull;{" "}
                                                     {RESOLUTION_STATUS_LABELS[
                                                         post.resolutionStatus
                                                     ] ?? post.resolutionStatus}
