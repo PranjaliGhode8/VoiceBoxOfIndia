@@ -412,8 +412,9 @@ export default function ExploreFeed() {
     );
 
     return (
-        <div className="space-y-6">
-            {/* Twitter-style Quick Composer for Suggestions & Appreciations */}
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+            <div className="space-y-6 lg:col-span-8">
+                {/* Twitter-style Quick Composer for Suggestions & Appreciations */}
             <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-bold text-gray-900">
@@ -786,7 +787,7 @@ export default function ExploreFeed() {
                                             )}
                                         </div>
 
-                                        <h3 className="text-base font-bold leading-snug text-gray-900">
+                                        <h3 className="text-lg font-bold leading-snug text-gray-900">
                                             <Link
                                                 href={`/posts/${post.id}`}
                                                 className="hover:text-green-800"
@@ -795,7 +796,7 @@ export default function ExploreFeed() {
                                             </Link>
                                         </h3>
 
-                                        <p className="text-sm leading-relaxed text-gray-700">
+                                        <p className="text-[15px] leading-relaxed text-gray-700">
                                             {post.descriptionPreview}
                                         </p>
 
@@ -903,6 +904,87 @@ export default function ExploreFeed() {
                     </button>
                 </div>
             )}
+            </div>
+
+            {/* Desktop Sidebar */}
+            <aside className="space-y-5 lg:sticky lg:top-24 lg:col-span-4">
+                <div className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-xs space-y-4">
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-green-800">
+                            Voices Timeline
+                        </p>
+                        <p className="mt-1 text-2xl font-bold text-gray-900">
+                            {pagination.total}{" "}
+                            <span className="text-sm font-medium text-gray-500">
+                                {pagination.total === 1
+                                    ? "shared voice"
+                                    : "shared voices"}
+                            </span>
+                        </p>
+                    </div>
+                    <p className="text-xs leading-relaxed text-gray-600">
+                        Use Explore for ideas, suggestions, and positive
+                        changes. Need to report a physical civic issue with a
+                        photo and map location?
+                    </p>
+                    <Link
+                        href="/submit"
+                        className="block w-full rounded-xl bg-green-800 px-4 py-2.5 text-center text-xs font-semibold text-white transition hover:bg-green-900"
+                    >
+                        + Raise an Issue
+                    </Link>
+                </div>
+
+                <div className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-xs space-y-3">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-gray-700">
+                        Explore by Topic
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setCategory("");
+                                setPage(1);
+                            }}
+                            className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                                category === ""
+                                    ? "bg-green-900 text-white"
+                                    : "bg-gray-100 text-gray-700 hover:bg-green-50 hover:text-green-900"
+                            }`}
+                        >
+                            All Topics
+                        </button>
+                        {POST_CATEGORIES.map((cat) => (
+                            <button
+                                key={`topic-${cat}`}
+                                type="button"
+                                onClick={() => {
+                                    setCategory(cat);
+                                    setPage(1);
+                                }}
+                                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                                    category === cat
+                                        ? "bg-green-900 text-white"
+                                        : "bg-gray-100 text-gray-700 hover:bg-green-50 hover:text-green-900"
+                                }`}
+                            >
+                                {cat}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="rounded-2xl border border-green-200/80 bg-green-50/60 p-5 space-y-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-green-900">
+                        Community Guidelines
+                    </h3>
+                    <p className="text-xs leading-relaxed text-green-950/90">
+                        Keep suggestions constructive, celebrate local
+                        improvements honestly, and avoid sharing private phone
+                        numbers or personal information.
+                    </p>
+                </div>
+            </aside>
         </div>
     );
 }

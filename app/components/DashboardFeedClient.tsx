@@ -392,8 +392,9 @@ export default function DashboardFeedClient({
     }
 
     return (
-        <div className="space-y-5">
-            {/* Location Discovery + Filter Pills + Sort + Left-Corner Feed Count */}
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+            <div className="space-y-6 lg:col-span-8">
+                {/* Location Discovery + Filter Pills + Sort + Left-Corner Feed Count */}
             <div className="space-y-3">
                 <form
                     onSubmit={handleLocationSearchSubmit}
@@ -631,8 +632,8 @@ export default function DashboardFeedClient({
                                 </div>
 
                                 {/* Title */}
-                                <div className="px-4 pb-3 sm:px-5">
-                                    <h2 className="text-lg font-bold leading-snug text-gray-900">
+                                <div className="px-5 pb-3.5 sm:px-6">
+                                    <h2 className="text-xl font-bold leading-snug text-gray-900">
                                         <Link
                                             href={`/posts/${post.id}`}
                                             className="hover:text-green-800"
@@ -643,21 +644,21 @@ export default function DashboardFeedClient({
                                 </div>
 
                                 {/* Image */}
-                                <div className="px-4 sm:px-5">
+                                <div className="px-5 sm:px-6">
                                     {post.imageUrl ? (
                                         <Link
                                             href={`/posts/${post.id}`}
-                                            className="block overflow-hidden rounded-xl bg-gray-100"
+                                            className="block overflow-hidden rounded-2xl bg-gray-100"
                                         >
                                             {/* eslint-disable-next-line @next/next/no-img-element */}
                                             <img
                                                 src={post.imageUrl}
                                                 alt={post.title}
-                                                className="max-h-[440px] w-full object-cover transition-transform duration-300 hover:scale-[1.01]"
+                                                className="max-h-[540px] w-full object-cover transition-transform duration-300 hover:scale-[1.01]"
                                             />
                                         </Link>
                                     ) : (
-                                        <div className="flex h-44 items-center justify-center rounded-xl bg-gray-100 text-xs text-gray-400">
+                                        <div className="flex h-48 items-center justify-center rounded-2xl bg-gray-100 text-xs text-gray-400">
                                             No photo attached
                                         </div>
                                     )}
@@ -880,8 +881,8 @@ export default function DashboardFeedClient({
                                         </div>
                                     </div>
                                 ) : (
-                                    <div className="px-4 pb-3 sm:px-5">
-                                        <p className="text-sm leading-relaxed text-gray-700">
+                                    <div className="px-5 pb-4 sm:px-6">
+                                        <p className="text-[15px] leading-relaxed text-gray-700">
                                             {post.descriptionPreview}
                                         </p>
                                     </div>
@@ -939,7 +940,7 @@ export default function DashboardFeedClient({
                                         true
                                     )
                                 }
-                                className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-800 shadow-xs hover:bg-gray-50 disabled:opacity-60"
+                                className="rounded-xl border border-gray-300 bg-white px-6 py-3 text-sm font-semibold text-gray-800 shadow-xs hover:bg-gray-50 disabled:opacity-60"
                             >
                                 {loadingMore ? "Loading..." : "Load more posts"}
                             </button>
@@ -947,6 +948,99 @@ export default function DashboardFeedClient({
                     )}
                 </div>
             )}
+            </div>
+
+            {/* Desktop Sidebar */}
+            <aside className="space-y-5 lg:sticky lg:top-24 lg:col-span-4">
+                <div className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-xs space-y-4">
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-green-800">
+                            Live Feed Overview
+                        </p>
+                        <p className="mt-1 text-2xl font-bold text-gray-900">
+                            {total}{" "}
+                            <span className="text-sm font-medium text-gray-500">
+                                {total === 1
+                                    ? "reported issue"
+                                    : "reported issues"}
+                            </span>
+                        </p>
+                    </div>
+                    <p className="text-xs leading-relaxed text-gray-600">
+                        Every report includes a real photo and a verified
+                        location so communities can inspect and support local
+                        issues transparently.
+                    </p>
+                    <Link
+                        href="/submit"
+                        className="block w-full rounded-xl bg-green-800 px-4 py-2.5 text-center text-xs font-semibold text-white transition hover:bg-green-900"
+                    >
+                        + Report a New Issue
+                    </Link>
+                </div>
+
+                <div className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-xs space-y-3">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-gray-700">
+                        Quick Category Filter
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                        {CATEGORY_PILLS.map((pill) => {
+                            const active = selectedCategory === pill.value;
+                            return (
+                                <button
+                                    key={`side-${pill.label}`}
+                                    type="button"
+                                    onClick={() =>
+                                        handleCategoryChange(pill.value)
+                                    }
+                                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                                        active
+                                            ? "bg-green-900 text-white"
+                                            : "bg-gray-100 text-gray-700 hover:bg-green-50 hover:text-green-900"
+                                    }`}
+                                >
+                                    {pill.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                <div className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-xs space-y-3">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-gray-700">
+                        Status Legend
+                    </h3>
+                    <ul className="space-y-2 text-xs text-gray-600">
+                        <li className="flex items-center gap-2">
+                            <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                            <span>
+                                <strong className="text-gray-900">
+                                    Reported:
+                                </strong>{" "}
+                                Newly submitted by a citizen
+                            </span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                            <span className="h-2.5 w-2.5 rounded-full bg-blue-600" />
+                            <span>
+                                <strong className="text-gray-900">
+                                    In Progress / Referred:
+                                </strong>{" "}
+                                Under review or escalated
+                            </span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                            <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+                            <span>
+                                <strong className="text-gray-900">
+                                    Resolved:
+                                </strong>{" "}
+                                Marked resolved in public log
+                            </span>
+                        </li>
+                    </ul>
+                </div>
+            </aside>
         </div>
     );
 }

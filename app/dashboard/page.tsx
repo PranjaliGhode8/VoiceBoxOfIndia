@@ -49,29 +49,36 @@ export default function DashboardPage() {
         <div className="flex min-h-screen flex-col bg-[#f8f9f6]">
             <Navbar />
 
-            <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8 space-y-6">
-                <div className="flex items-start justify-between gap-4">
+            <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:py-10 space-y-8">
+                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-gray-200/80 pb-6">
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+                        <p className="text-xs font-semibold uppercase tracking-widest text-green-800">
+                            Visual Civic Feed
+                        </p>
+                        <h1 className="mt-1 text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
                             Community Feed
                         </h1>
-                        <p className="mt-1 text-sm text-gray-600">
-                            See what&apos;s happening around your community.
+                        <p className="mt-1.5 text-sm text-gray-600 sm:text-base">
+                            See verified photos, exact locations, and real-time
+                            status updates from citizens across India.
                         </p>
                     </div>
                     <Link
                         href="/submit"
-                        className="shrink-0 rounded-lg bg-green-800 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-green-900 sm:text-sm"
+                        className="shrink-0 rounded-xl bg-green-800 px-5 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-green-900"
                     >
-                        + Raise Issue
+                        + Raise an Issue
                     </Link>
                 </div>
 
                 <Suspense
                     fallback={
-                        <div className="space-y-4">
-                            <div className="h-12 animate-pulse rounded-xl bg-white" />
-                            <div className="h-96 animate-pulse rounded-2xl bg-white" />
+                        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+                            <div className="space-y-5 lg:col-span-8">
+                                <div className="h-14 animate-pulse rounded-2xl bg-white" />
+                                <div className="h-[460px] animate-pulse rounded-2xl bg-white" />
+                            </div>
+                            <div className="hidden h-80 animate-pulse rounded-2xl bg-white lg:col-span-4 lg:block" />
                         </div>
                     }
                 >
